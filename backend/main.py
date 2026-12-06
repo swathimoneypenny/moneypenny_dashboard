@@ -36,6 +36,10 @@ from whale_api import WhaleAPI, WhaleAPIError, get_all_sops_cached, clear_sops_c
 # it injects are defined.
 import dynamic_roster
 
+# Atlas Teams feed (the future source of truth for teams / members / clients).
+# Polled in shadow mode until ATLAS_INTEGRATION_ENABLED=1 — see atlas_client.
+import atlas_client
+
 # Google Sheets transport. Reads go through this so they can be switched from
 # unauthenticated public CSV export URLs to service-account Sheets API v4 calls
 # via SHEETS_USE_API=1 — the prerequisite for restricting the 17 sheets that are
@@ -96,6 +100,7 @@ async def lifespan(_app: FastAPI):
     asyncio.create_task(_run_warmup_background())
     asyncio.create_task(_roster_refresh_loop())
     asyncio.create_task(_team_cache_refresh_loop())
+    asyncio.create_task(_atlas_poll_loop())
     yield
 
 
@@ -10962,6 +10967,22 @@ async def _roster_refresh_loop() -> None:
         await asyncio.sleep(dynamic_roster.CACHE_TTL_SECONDS)
 
 
+async def _atlas_poll_loop() -> None:
+    """Keep the Atlas feed current. atlas_client.get_feed() decides whether a
+    fetch is due (5-min cache, retry ladder, Retry-After, stop on 401), so this
+    loop just ticks often enough to honour those times. A restart within 5 min
+    of the last fetch reuses the disk snapshot instead of spending a request."""
+    await asyncio.sleep(10)
+    while True:
+        try:
+            env = await asyncio.to_thread(atlas_client.get_feed)
+            if env["source"] != "live":
+                print(f"[atlas-sync] source={env['source']} age={env['age_seconds']}s")
+        except Exception as e:
+            print(f"[atlas-sync] tick failed: {type(e).__name__}: {e}")
+        await asyncio.sleep(30)
+
+
 @app.post("/api/auth/ses-test")
 async def auth_ses_test(request: Request, req: dict = None):
     """Send a test email. Admin-only — guarded explicitly because /api/auth/* is
@@ -11234,6 +11255,35 @@ def roster_fallback_drift():
 def roster_test_alert():
     """Post a test message to ROSTER_ALERT_WEBHOOK_URL (admin-only by default)."""
     return dynamic_roster.send_test_alert()
+
+
+# ── Atlas feed (admin-only: none of these paths is in access_control's
+# allowlists, so the default-deny policy keeps them admin-only) ────
+@app.get("/api/atlas/status")
+def atlas_status():
+    """Atlas sync health: source tier, last success/error, counts. No key."""
+    return atlas_client.get_status()
+
+
+@app.get("/api/atlas/recent-changes")
+def atlas_recent_changes(limit: int = 100):
+    """Team / member / client changes seen between polls, newest first."""
+    return atlas_client.get_recent_changes(min(max(limit, 1), atlas_client.CHANGE_HISTORY_MAX))
+
+
+@app.post("/api/atlas/refresh")
+def atlas_refresh():
+    """Fetch now. Also accepts a big reorg the implausibility guard rejected,
+    and resumes polling after a 401 once a new key is in place."""
+    env = atlas_client.get_feed(force_refresh=True)
+    return {"source": env["source"], "fetched_at": env["fetched_at"],
+            "generated_at": env["generated_at"], "status": atlas_client.get_status()}
+
+
+@app.post("/api/atlas/test-alert")
+def atlas_test_alert():
+    """Post a test message to the Atlas outage webhook."""
+    return atlas_client.send_test_alert()
 
 
 @app.post("/api/roster/refresh")
