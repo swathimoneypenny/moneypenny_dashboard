@@ -268,9 +268,16 @@ def build(feed: dict, overlay: dict, ts_users: list[dict] | None = None) -> dict
             issue("warn", "team_no_sheet",
                   f"{tname} has no BOD/EOD spreadsheet configured; its EOD and Delays views "
                   f"will be empty until one is added to the overlay.", team=slug)
+        # leadName is a LOOKUP KEY, not just a label: the Timesheets roster sync,
+        # discover_teams and the weekly-review tab search match it against the
+        # Timesheets FIRSTNAME. So it is the linked lead's Timesheets first name
+        # ("Chandralekha"), never Atlas's short roster name ("Chandra"), which
+        # goes in atlasLeadName for display. Empty when the lead isn't linked.
+        lead_user = leads[0][1] if leads else None
         out["TEAM_LETTER_MAP"][slug] = {
             "label": tname,
-            "leadName": (leads[0][0].get("name") if leads else "") or "",
+            "leadName": ((lead_user or {}).get("FIRSTNAME") or "").strip(),
+            "atlasLeadName": (leads[0][0].get("name") if leads else "") or "",
             "sheetId": sheet_id, "gid": eod_gid,
             "atlasTeamId": tid, "legacyTeam": legacy,
         }

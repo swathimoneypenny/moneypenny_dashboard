@@ -373,7 +373,7 @@ def build_report(*, rows: list[dict], current: Cfg, atlas: Cfg, atlas_cfg: dict,
                      and all(c["status"] == "kept" and "changed" not in c for c in clients))
         teams_out.append({
             "slug": s, "atlas_name": info["label"], "atlas_team_id": info["atlasTeamId"],
-            "lead": info["leadName"],
+            "lead": info.get("atlasLeadName") or info["leadName"],
             "today": ({"team": legacy, "label": current.label(legacy)} if legacy else None),
             "slug_today_means": (current.label(s) + f" ({s})") if s in current.rosters and s != legacy else None,
             "identical_to_today": identical,

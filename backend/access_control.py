@@ -51,11 +51,11 @@ USER_ACCESS: dict[str, dict] = {
     "megan_s@moneypennyllc.com":             {"role": "admin", "team": None, "name": "Megan Smesny"},
 
     # === TEAM A ===
-    "kokila_r@moneypennyllc.com":            {"role": "team_lead",   "team": "team_a", "name": "Kokila R"},
+    # kokila_r@ removed 2026-12-06 — relieved from MPLLC (confirmed; not on any Atlas team).
     # umamaheshwari_e@ moved to Team G 2026-09-29 (reports to Hema in Timesheets).
 
     # === TEAM B ===
-    "buelaangel_t@moneypennyllc.com":        {"role": "team_lead",   "team": "team_b", "name": "Buela Angel T"},
+    # buelaangel_t@ removed 2026-12-06 — relieved from MPLLC (confirmed; not on any Atlas team).
     "pavithra_srinivasan@moneypennyllc.com": {"role": "team_member", "team": "team_b", "name": "Pavithra Srinivasan"},
     "varshini_natarajan@moneypennyllc.com":  {"role": "team_member", "team": "team_b", "name": "Varshini Natarajan"},
     "ivanjalin_i@moneypennyllc.com":         {"role": "team_member", "team": "team_b", "name": "Ivanjalin I"},
@@ -64,7 +64,7 @@ USER_ACCESS: dict[str, dict] = {
     "grace_g@moneypennyllc.com":             {"role": "team_lead",   "team": "team_c", "name": "Grace G"},
     "mahalakshmi_thiruthanidiraviam@moneypennyllc.com": {"role": "team_member", "team": "team_c", "name": "Mahalakshmi Thiruthanidiraviam"},
     "keerthana_loganathan@moneypennyllc.com":{"role": "team_member", "team": "team_c", "name": "Keerthana Loganathan"},
-    "jeevtha_santhira@moneypennyllc.com":    {"role": "team_member", "team": "team_c", "name": "Jeevtha Santhira"},
+    # jeevtha_santhira@ removed 2026-12-06 — relieved from MPLLC (confirmed; not on any Atlas team).
 
     # === TEAM D ===
     "chandralekha_vijay@moneypennyllc.com":  {"role": "team_lead",   "team": "team_d", "name": "Chandralekha Vijay"},
@@ -102,7 +102,7 @@ USER_ACCESS: dict[str, dict] = {
     "pechiammal_selvam@moneypennyllc.com":   {"role": "team_member", "team": "team_g", "name": "Pechiammal Selvam"},
 
     # === TEAM H ===
-    "deepali_vj@moneypennyllc.com":          {"role": "team_lead",   "team": "team_h", "name": "Deepali VJ"},
+    # deepali_vj@ removed 2026-12-06 — relieved from MPLLC (confirmed; not on any Atlas team).
     "madumitha_loganadin@moneypennyllc.com": {"role": "team_member", "team": "team_h", "name": "Madumitha Loganadin"},
     "yashika_bhaskar@moneypennyllc.com":     {"role": "team_member", "team": "team_h", "name": "Yashika Bhaskar"},
 
@@ -125,7 +125,7 @@ USER_ACCESS: dict[str, dict] = {
     "rohitha_pacharu@moneypennyllc.com":     {"role": "team_member", "team": "team_k", "name": "Rohitha Pacharu"},
     "keerthana_sathiyaseelan@moneypennyllc.com": {"role": "team_member", "team": "team_k", "name": "Keerthana Sathiyaseelan"},
     "abinaya_sureshbabu@moneypennyllc.com":  {"role": "team_member", "team": "team_k", "name": "Abinaya Sureshbabu"},
-    "kalpithaa_janarthanan@moneypennyllc.com": {"role": "team_member", "team": "team_k", "name": "Kalpithaa Janarthanan"},
+    # kalpithaa_janarthanan@ removed 2026-12-06 — relieved from MPLLC (confirmed; not on any Atlas team).
 
     # === TEAM L ===
     "nasreen_f@moneypennyllc.com":           {"role": "team_lead",   "team": "team_l", "name": "Nasreen F"},
@@ -134,7 +134,7 @@ USER_ACCESS: dict[str, dict] = {
 
     # === TEAM M ===
     "pavithira_vm@moneypennyllc.com":        {"role": "team_lead",   "team": "team_m", "name": "Pavithira VM"},
-    "bhuvaneswari_balaji@moneypennyllc.com": {"role": "team_member", "team": "team_m", "name": "Bhuvaneswari Balaji"},
+    # bhuvaneswari_balaji@ removed 2026-12-06 — relieved from MPLLC (confirmed; not on any Atlas team).
     "reshma_lakshmanaboopathi@moneypennyllc.com": {"role": "team_member", "team": "team_m", "name": "Reshma Lakshmanaboopathi"},
 
     # === TEAM N ===
@@ -155,12 +155,74 @@ USER_ACCESS: dict[str, dict] = {
 }
 
 
+# ── Atlas-synced layer ────────────────────────────────────────────
+# With ATLAS_ACCESS_SYNC_ENABLED, main.py replaces the team members of the
+# whitelist with the people on Atlas rosters (see main._atlas_sync_access).
+# USER_ACCESS above stays the FALLBACK: it is what applies when sync is off or
+# Atlas has never been reached. Admins always come from USER_ACCESS (Atlas has
+# no admin list), plus Atlas floor managers (user decision 2026-12-06).
+#
+# Every entry carries "teams" (a person can be on more than one Atlas team) and
+# "team" (the first of them, kept for older callers and the UI).
+_synced: dict | None = None
+_synced_meta: dict = {}
+
+
 def normalize_email(email: str) -> str:
     return (email or "").strip().lower()
 
 
+def _with_teams(entry: dict) -> dict:
+    if "teams" not in entry:
+        entry = {**entry, "teams": [entry["team"]] if entry.get("team") else []}
+    return entry
+
+
+def apply_synced(entries: dict, meta: dict | None = None) -> None:
+    """Install the Atlas-derived whitelist (team members + floor managers).
+    Static admins are always merged in on lookup, never taken from here."""
+    global _synced, _synced_meta
+    _synced = {normalize_email(e): _with_teams(v) for e, v in entries.items()}
+    _synced_meta = dict(meta or {})
+
+
+def clear_synced() -> None:
+    global _synced, _synced_meta
+    _synced, _synced_meta = None, {}
+
+
+def synced_active() -> bool:
+    return _synced is not None
+
+
+def synced_meta() -> dict:
+    return dict(_synced_meta)
+
+
+def effective_access() -> dict:
+    """The whitelist in force right now: static admins + (synced or static) rest."""
+    if _synced is None:
+        return {e: _with_teams(v) for e, v in USER_ACCESS.items()}
+    out = {e: _with_teams(v) for e, v in USER_ACCESS.items() if v.get("role") == "admin"}
+    for e, v in _synced.items():
+        out.setdefault(e, v)
+    return out
+
+
 def get_user_access(email: str) -> dict | None:
-    return USER_ACCESS.get(normalize_email(email))
+    email = normalize_email(email)
+    static = USER_ACCESS.get(email)
+    if static and static.get("role") == "admin":
+        return _with_teams(static)
+    if _synced is not None:
+        return _synced.get(email)
+    return _with_teams(static) if static else None
+
+
+def user_teams(access: dict | None) -> list[str]:
+    if not access:
+        return []
+    return list(access.get("teams") or ([access["team"]] if access.get("team") else []))
 
 
 def is_authorized(email: str) -> bool:
@@ -183,7 +245,7 @@ def can_access_team(email: str, requested_team_id: str) -> bool:
         return False
     if access["role"] == "admin":
         return True
-    return access["team"] == requested_team_id
+    return requested_team_id in user_teams(access)
 
 
 # ── Route policy ──────────────────────────────────────────────────
@@ -251,14 +313,17 @@ def summarize() -> dict:
     """Startup banner data."""
     by_team: dict[str, int] = {}
     admins = []
-    for email, a in USER_ACCESS.items():
+    access = effective_access()
+    for email, a in access.items():
         if a["role"] == "admin":
             admins.append(email)
         else:
-            by_team[a["team"]] = by_team.get(a["team"], 0) + 1
+            for t in user_teams(a) or ["(none)"]:
+                by_team[t] = by_team.get(t, 0) + 1
     return {
-        "total_users": len(USER_ACCESS),
+        "total_users": len(access),
         "admins": len(admins),
         "teams": len(by_team),
         "per_team": dict(sorted(by_team.items())),
+        "source": "atlas" if _synced is not None else "static",
     }

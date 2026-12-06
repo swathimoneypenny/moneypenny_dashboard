@@ -40,7 +40,7 @@ import time
 from collections import deque
 from datetime import datetime, timedelta
 
-from access_control import get_user_access, is_authorized, normalize_email
+from access_control import get_user_access, is_authorized, normalize_email, user_teams
 
 SESSION_TTL_DAYS = 30
 OTP_TTL_MINUTES = 10
@@ -286,7 +286,8 @@ def _verify_otp(email: str, code: str) -> tuple[dict, str | None]:
         "status": "success",
         "token": token,
         "user": {"email": email, "name": access["name"],
-                 "role": access["role"], "team": access["team"]},
+                 "role": access["role"], "team": access["team"],
+                 "teams": user_teams(access)},
         "expiresInSecs": SESSION_TTL_DAYS * 24 * 3600,
     }, token
 
@@ -323,7 +324,8 @@ def verify_session_token(token: str) -> dict | None:
             # Revoked by removal from the whitelist since the token was issued.
             return None
         return {"email": email, "role": access["role"],
-                "team": access["team"], "name": access["name"]}
+                "team": access["team"], "teams": user_teams(access),
+                "name": access["name"]}
     except (ValueError, KeyError, TypeError, json.JSONDecodeError,
             binascii.Error, RuntimeError):
         return None

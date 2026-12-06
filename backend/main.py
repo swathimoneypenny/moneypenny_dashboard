@@ -41,6 +41,7 @@ import dynamic_roster
 import atlas_client
 import atlas_mapping
 import atlas_diff
+import atlas_rollout
 
 # Google Sheets transport. Reads go through this so they can be switched from
 # unauthenticated public CSV export URLs to service-account Sheets API v4 calls
@@ -55,6 +56,18 @@ import access_control
 import otp_auth
 
 load_dotenv()
+
+
+def _user_teams(user: dict | None) -> list[str]:
+    """Every team a session may see. Atlas allows a person on several teams
+    (e.g. Shiyamala on Team A and Team T), so "team" alone is not enough."""
+    if not user:
+        return []
+    return list(user.get("teams") or ([user["team"]] if user.get("team") else []))
+
+
+def _client_visible_to_any(client_slug: str, user: dict | None) -> bool:
+    return any(_client_visible_to_team(client_slug, t) for t in _user_teams(user))
 
 
 def _client_visible_to_team(client_slug: str, team_id: str | None) -> bool:
@@ -182,7 +195,7 @@ async def require_auth(request: Request, call_next):
         return await call_next(request)
 
     if kind == "team":
-        if detail != user["team"]:
+        if detail not in _user_teams(user):
             return JSONResponse({
                 "error": "forbidden",
                 "message": f"You do not have access to {detail}. Your team is {user['team']}.",
@@ -191,7 +204,7 @@ async def require_auth(request: Request, call_next):
         return await call_next(request)
 
     if kind == "client":
-        if not _client_visible_to_team(detail, user["team"]):
+        if not _client_visible_to_any(detail, user):
             return JSONResponse({
                 "error": "forbidden",
                 "message": ("That client is not assigned to your team."),
@@ -272,7 +285,7 @@ async def auth_me(request: Request):
             "authMode": "otp",
             "allTeams": user["role"] == "admin",
             "teams": (TEAM_ORDER if user["role"] == "admin"
-                      else ([user["team"]] if user["team"] else [])),
+                      else [t for t in TEAM_ORDER if t in _user_teams(user)]),
         }
     # Legacy password session: full access, no identity. Lets the UI keep
     # working during rollout instead of bouncing everyone to the login screen.
@@ -5327,7 +5340,7 @@ def list_teams(request: Request):
     teams = discover_teams()
     user = getattr(request.state, "user", None)
     if user and user.get("role") != "admin":
-        allowed = {user.get("team")}
+        allowed = set(_user_teams(user))
         teams = [t for t in teams if t["id"] in allowed]
     out = []
     for t in teams:
@@ -5446,7 +5459,7 @@ def _accessible_client_entries(user: dict | None) -> list[dict]:
     two spellings shows once.
     """
     role = (user or {}).get("role")
-    team = (user or {}).get("team")
+    my_teams = _user_teams(user)
     out: dict[str, dict] = {}
 
     def add(name: str, team_id: str | None, shared: bool = False):
@@ -5470,11 +5483,12 @@ def _accessible_client_entries(user: dict | None) -> list[dict]:
                 if is_hidden_client_for_team(tid, entry.get("name") or ""):
                     continue
                 add(entry.get("name"), tid)
-    elif team:
-        for entry in (TEAM_CLIENTS.get(team) or []):
-            if is_hidden_client_for_team(team, entry.get("name") or ""):
-                continue
-            add(entry.get("name"), team)
+    else:
+        for team in my_teams:
+            for entry in (TEAM_CLIENTS.get(team) or []):
+                if is_hidden_client_for_team(team, entry.get("name") or ""):
+                    continue
+                add(entry.get("name"), team)
 
     # Shared/unowned clients, but only for teams that actually work on them.
     # Admins still see every shared client. On a lookup failure the map is empty
@@ -5484,7 +5498,7 @@ def _accessible_client_entries(user: dict | None) -> list[dict]:
     for canonical in SHARED_CLIENTS:
         if user is None or role == "admin" or not working:
             add(canonical, None, shared=True)
-        elif team and team in working.get(canonical, set()):
+        elif any(t in working.get(canonical, set()) for t in my_teams):
             add(canonical, None, shared=True)
 
     return sorted(out.values(), key=lambda c: (c["name"] or "").lower())
@@ -5534,10 +5548,9 @@ def _scope_active_clients(result: dict, user: dict | None) -> dict:
     """Narrow the activity list to what `user` may open."""
     if user is None or user.get("role") == "admin":
         return result
-    team = user.get("team")
     kept = [c for c in (result.get("clients") or [])
-            if _client_visible_to_team(c.get("name") or "", team)]
-    return {"clients": kept, "count": len(kept), "scope": team}
+            if _client_visible_to_any(c.get("name") or "", user)]
+    return {"clients": kept, "count": len(kept), "scope": user.get("team")}
 
 
 async def _team_response(
@@ -10880,6 +10893,9 @@ def _apply_dynamic_roster(payload: dict) -> dict:
     _team_cache.clear()
     _cache.clear()
 
+    # Teams already switched to Atlas must not be overwritten by Timesheets.
+    _atlas_after_dynamic_apply()
+
     return {
         "applied": True,
         "teams": len(TEAM_ROSTERS),
@@ -10980,6 +10996,11 @@ async def _atlas_poll_loop() -> None:
             env = await asyncio.to_thread(atlas_client.get_feed)
             if env["source"] != "live":
                 print(f"[atlas-sync] source={env['source']} age={env['age_seconds']}s")
+            # Build in a worker thread; change the live tables here, on the
+            # event-loop thread, as the Timesheets roster sync does.
+            prepared = await asyncio.to_thread(_atlas_prepare, env)
+            if prepared:
+                _atlas_commit(prepared, env)
         except Exception as e:
             print(f"[atlas-sync] tick failed: {type(e).__name__}: {e}")
         await asyncio.sleep(30)
@@ -11278,6 +11299,7 @@ def atlas_refresh():
     """Fetch now. Also accepts a big reorg the implausibility guard rejected,
     and resumes polling after a 401 once a new key is in place."""
     env = atlas_client.get_feed(force_refresh=True)
+    _ATLAS_STATE["sig"] = None      # rebuild + re-apply on the next tick (~30 s)
     return {"source": env["source"], "fetched_at": env["fetched_at"],
             "generated_at": env["generated_at"], "status": atlas_client.get_status()}
 
@@ -11374,6 +11396,312 @@ def atlas_diff_report(days: int = 90, team: str | None = None, refresh: int = 0)
     }
     _ATLAS_DIFF_CACHE.update({"key": key, "at": now, "data": data})
     return data
+
+
+# ── Atlas apply: staged team cutover + login whitelist sync ───────
+# ATLAS_INTEGRATION_ENABLED=1 with ATLAS_TEAMS=team_d,...  switches those teams
+#   to Atlas, if atlas_rollout.safe_partial_set allows each one alone. Team
+#   tables are changed in place for that team only; the previous values are
+#   kept so removing it from ATLAS_TEAMS (or turning the flag off) restores it.
+#   ATLAS_TEAMS=all (the reorganised teams, all at once) is a separate step.
+# ATLAS_ACCESS_SYNC_ENABLED=1  takes the login whitelist from Atlas (see
+#   atlas_rollout.effective_access and access_control's synced layer).
+# Built in a worker thread; tables are changed on the event-loop thread, as
+# the Timesheets roster sync does.
+import copy as _copy
+
+_ATLAS_KEEP = object()      # leave the current value alone
+_ATLAS_ABSENT = object()    # the team has no entry in this table
+
+_ATLAS_STATE: dict = {
+    "sig": None, "built": None, "overlay": None, "applied": [], "refused": {},
+    "requested": None, "backup": {}, "last_apply_at": None, "last_error": None,
+    "access": {"missing_since": {}, "accept_once": False, "last_sync_at": None,
+               "pending": [], "refused": None, "recent": []},
+}
+
+
+def _atlas_access_sync_enabled() -> bool:
+    return os.getenv("ATLAS_ACCESS_SYNC_ENABLED", "").strip().lower() in ("1", "true", "yes")
+
+
+def _atlas_tables() -> dict:
+    return {
+        # refreshed by the Timesheets roster sync every 5 min
+        "TEAM_ROSTERS": TEAM_ROSTERS, "TEAM_ROSTERS_HISTORICAL": TEAM_ROSTERS_HISTORICAL,
+        "TEAM_MEMBERS": TEAM_MEMBERS, "TEAM_EXPECTED_COUNTS": TEAM_EXPECTED_COUNTS,
+        "TEAM_ADMIN_MAP": TEAM_ADMIN_MAP, "TEAM_CLIENTS": TEAM_CLIENTS,
+        # static config
+        "BOD_EOD_TAB_GIDS": BOD_EOD_TAB_GIDS, "DELAYS_TAB_GIDS": DELAYS_TAB_GIDS,
+        "WEEKLY_CHECKLIST_GIDS": WEEKLY_CHECKLIST_GIDS,
+        "TEAM_HIDDEN_CLIENTS": TEAM_HIDDEN_CLIENTS, "TEAM_CLIENT_OVERRIDES": TEAM_CLIENT_OVERRIDES,
+        "TEAM_STATUS": TEAM_STATUS, "TEAM_MEETINGS": TEAM_MEETINGS,
+    }
+
+
+_ATLAS_DYNAMIC_KEYS = ("TEAM_ROSTERS", "TEAM_ROSTERS_HISTORICAL", "TEAM_MEMBERS",
+                       "TEAM_EXPECTED_COUNTS", "TEAM_ADMIN_MAP", "TEAM_CLIENTS")
+
+
+def _atlas_values_for(built: dict, s: str) -> dict:
+    def opt(table):
+        v = built[table].get(s)
+        return v if v else _ATLAS_ABSENT
+    tl = built["TEAM_LETTER_MAP"][s]
+    return {
+        "TEAM_ROSTERS": built["TEAM_ROSTERS"][s],
+        "TEAM_ROSTERS_HISTORICAL": built["TEAM_ROSTERS_HISTORICAL"][s],
+        "TEAM_MEMBERS": built["TEAM_MEMBERS"][s],
+        "TEAM_EXPECTED_COUNTS": built["TEAM_EXPECTED_COUNTS"][s],
+        # An unlinked lead would blank the Timesheets admin map; keep today's.
+        "TEAM_ADMIN_MAP": built["TEAM_ADMIN_MAP"].get(s) or _ATLAS_KEEP,
+        "TEAM_CLIENTS": built["TEAM_CLIENTS"][s],
+        "BOD_EOD_TAB_GIDS": built["BOD_EOD_TAB_GIDS"][s],
+        "DELAYS_TAB_GIDS": built["DELAYS_TAB_GIDS"][s],
+        "WEEKLY_CHECKLIST_GIDS": built["WEEKLY_CHECKLIST_GIDS"].get(s),
+        "TEAM_HIDDEN_CLIENTS": opt("TEAM_HIDDEN_CLIENTS"),
+        "TEAM_CLIENT_OVERRIDES": opt("TEAM_CLIENT_OVERRIDES"),
+        "TEAM_STATUS": opt("TEAM_STATUS"),
+        "TEAM_MEETINGS": opt("TEAM_MEETINGS"),
+        # leadName only when Atlas's lead is linked to a Timesheets first name;
+        # otherwise today's value stays (it is a Timesheets lookup key).
+        "_LETTER": {"label": tl["label"], "sheetId": tl["sheetId"], "gid": tl["gid"],
+                    "atlasLeadName": tl["atlasLeadName"],
+                    **({"leadName": tl["leadName"]} if tl["leadName"] else {})},
+        "_SHARED": {n for n, teams in built["SHARED_CLIENT_TEAM_BLOCKS"].items() if s in teams},
+    }
+
+
+def _atlas_current_values(s: str) -> dict:
+    out = {name: _copy.deepcopy(t.get(s, _ATLAS_ABSENT)) for name, t in _atlas_tables().items()}
+    out["_LETTER"] = _copy.deepcopy(TEAM_LETTER_MAP.get(s, _ATLAS_ABSENT))
+    out["_SHARED"] = {n for n, teams in SHARED_CLIENT_TEAM_BLOCKS.items() if s in teams}
+    return out
+
+
+def _atlas_write(s: str, values: dict) -> bool:
+    """Set team `s` in every table to `values`. True if anything changed."""
+    changed = False
+    for name, table in _atlas_tables().items():
+        new = values.get(name, _ATLAS_KEEP)
+        if new is _ATLAS_KEEP:
+            continue
+        if new is _ATLAS_ABSENT:
+            if s in table:
+                del table[s]
+                changed = True
+        elif table.get(s, _ATLAS_ABSENT) != new:
+            table[s] = _copy.deepcopy(new)
+            changed = True
+    letter = values.get("_LETTER", _ATLAS_KEEP)
+    if letter is _ATLAS_ABSENT:
+        if s in TEAM_LETTER_MAP:
+            del TEAM_LETTER_MAP[s]
+            changed = True
+    elif letter is not _ATLAS_KEEP:
+        cur = TEAM_LETTER_MAP.setdefault(s, {})
+        for k, v in letter.items():
+            if cur.get(k) != v:
+                cur[k] = v
+                changed = True
+    shared = values.get("_SHARED", _ATLAS_KEEP)
+    if shared is not _ATLAS_KEEP:
+        for name in set(SHARED_CLIENT_TEAM_BLOCKS) | set(shared):
+            teams = SHARED_CLIENT_TEAM_BLOCKS.setdefault(name, set())
+            if name in shared and s not in teams:
+                teams.add(s)
+                changed = True
+            elif name not in shared and s in teams:
+                teams.discard(s)
+                changed = True
+    return changed
+
+
+def _atlas_invalidate() -> None:
+    TEAMS_CACHE["data"] = None
+    TEAMS_CACHE["at"] = None
+    _USERID_TEAM_MAP_CACHE["users_at"] = None
+    _delays_tab_match_cache.clear()
+    _team_cache.clear()
+    _cache.clear()
+    _ATLAS_DIFF_CACHE["key"] = None
+
+
+def _atlas_prepare(env: dict):
+    """Worker thread: build the Atlas config when its inputs changed.
+    Returns (built, overlay) to apply, or None for "nothing to do"."""
+    enabled, sync = atlas_client.is_enabled(), _atlas_access_sync_enabled()
+    if not (enabled or sync or _ATLAS_STATE["applied"] or access_control.synced_active()):
+        return None
+    if not env.get("feed"):
+        return None
+    try:
+        mtime = os.path.getmtime(atlas_mapping.overlay_path())
+    except OSError:
+        mtime = None
+    teams = atlas_client.enabled_teams()
+    sig = (env["fetched_at"], mtime, USERS_CACHE.get("at"), enabled, sync,
+           tuple(sorted(teams)) if teams else teams)
+    if sig == _ATLAS_STATE["sig"]:
+        return None
+    users = _get_users_cached()
+    if not users:
+        _ATLAS_STATE["last_error"] = ("Timesheets user list unavailable — not applying, "
+                                      "members could not be linked to their hours")
+        return None
+    overlay = atlas_mapping.load_overlay()
+    built = atlas_mapping.build(env["feed"], overlay, users)
+    _ATLAS_STATE["sig"] = sig
+    return built, overlay
+
+
+def _atlas_apply_teams(built: dict, overlay: dict) -> None:
+    st = _ATLAS_STATE
+    enabled = atlas_client.is_enabled()
+    requested = atlas_client.enabled_teams() if enabled else set()
+    pre_refused = {}
+    if enabled and requested is None:
+        pre_refused = {"all": ["ATLAS_TEAMS is unset or 'all': the all-at-once cutover of the "
+                               "reorganised teams is a separate step. Set ATLAS_TEAMS=team_d,..."]}
+        requested = set()
+    # Judge safety against TODAY's config, i.e. the pre-Atlas values of teams
+    # that are already switched.
+    cur_r = {t: (st["backup"][t]["TEAM_ROSTERS"] if t in st["backup"] else r)
+             for t, r in TEAM_ROSTERS.items()}
+    cur_c = {t: (st["backup"][t]["TEAM_CLIENTS"] if t in st["backup"] else c)
+             for t, c in TEAM_CLIENTS.items()}
+    applied, refused = atlas_rollout.safe_partial_set(built, overlay, cur_r, cur_c, set(requested))
+    refused.update(pre_refused)
+
+    changed = False
+    for s in [t for t in st["applied"] if t not in applied]:
+        changed |= _atlas_write(s, st["backup"].pop(s))
+        print(f"[atlas-apply] {s} switched back to the pre-Atlas config")
+    for s in applied:
+        if s not in st["backup"]:
+            st["backup"][s] = _atlas_current_values(s)
+        if _atlas_write(s, _atlas_values_for(built, s)):
+            changed = True
+            print(f"[atlas-apply] {s} now from Atlas: {len(built['TEAM_ROSTERS'][s])} members, "
+                  f"{len(built['TEAM_CLIENTS'][s])} clients")
+    for s, why in refused.items():
+        if s not in (st["refused"] or {}):
+            print(f"[atlas-apply] {s} NOT switched: {'; '.join(why)}")
+    if changed:
+        _atlas_invalidate()
+    st.update({"built": built, "overlay": overlay, "applied": applied, "refused": refused,
+               "requested": sorted(requested) if requested else [],
+               "last_apply_at": datetime.now().isoformat(timespec="seconds"), "last_error": None})
+
+
+def _atlas_after_dynamic_apply() -> None:
+    """The Timesheets roster sync just rewrote every roster. Keep its fresh
+    values as the switched teams' fallback, then put the Atlas values back."""
+    st = _ATLAS_STATE
+    if not st["applied"] or not st["built"]:
+        return
+    for s in st["applied"]:
+        for k in _ATLAS_DYNAMIC_KEYS:
+            st["backup"][s][k] = _copy.deepcopy(_atlas_tables()[k].get(s, _ATLAS_ABSENT))
+        _atlas_write(s, _atlas_values_for(st["built"], s))
+
+
+def _atlas_sync_access(built: dict, env: dict) -> None:
+    acc = _ATLAS_STATE["access"]
+    if not _atlas_access_sync_enabled():
+        if access_control.synced_active():
+            access_control.clear_synced()
+            print("[atlas-access] sync turned off — back to the static whitelist")
+        return
+    if env.get("source") not in ("live", "stale_cache"):
+        return
+    static_admins = {e for e, v in access_control.USER_ACCESS.items() if v.get("role") == "admin"}
+    entries, pending = atlas_rollout.effective_access(
+        built, access_control.USER_ACCESS, set(_ATLAS_STATE["applied"]))
+    entries = {e: v for e, v in entries.items() if e not in static_admins}
+    prev = {e: v for e, v in access_control.effective_access().items() if e not in static_admins}
+    res = atlas_rollout.guard_removals(set(prev), entries, prev, acc["missing_since"],
+                                       env["fetched_at"], acc["accept_once"])
+    now = datetime.now().isoformat(timespec="seconds")
+    if res["refused"]:
+        if acc["refused"] != res["refused"]:
+            print(f"[atlas-access] REFUSED: would remove {len(res['refused']['would_remove'])} logins "
+                  f"at once (limit {res['refused']['limit']}). POST /api/atlas/access/accept to allow.")
+            atlas_client._alert(
+                "access_mass_removal",
+                f":warning: MoneyPenny Dashboard: Atlas would remove "
+                f"{len(res['refused']['would_remove'])} dashboard logins at once (limit "
+                f"{res['refused']['limit']}). Nothing removed; an admin can accept with "
+                f"POST /api/atlas/access/accept.", atlas_client._now())
+    if res["removed"] and acc["accept_once"]:
+        acc["accept_once"] = False
+    acc["refused"] = res["refused"]
+    acc["pending"] = pending
+    new = res["entries"]
+    changes = []
+    for e in sorted(set(new) - set(prev)):
+        changes.append({"at": now, "type": "login_added", "email": e, "teams": new[e]["teams"],
+                        "role": new[e]["role"]})
+    for e in res["removed"]:
+        changes.append({"at": now, "type": "login_removed", "email": e,
+                        "was": prev[e].get("teams") or prev[e].get("team")})
+    for e in sorted(set(new) & set(prev)):
+        if (new[e].get("teams"), new[e]["role"]) != (access_control.user_teams(prev[e]), prev[e]["role"]):
+            changes.append({"at": now, "type": "login_changed", "email": e,
+                            "from": [prev[e]["role"], access_control.user_teams(prev[e])],
+                            "to": [new[e]["role"], new[e]["teams"]]})
+    if changes or not access_control.synced_active():
+        access_control.apply_synced(new, {"synced_at": now, "atlas_fetched_at": env["fetched_at"],
+                                          "applied_teams": list(_ATLAS_STATE["applied"])})
+    for c in changes:
+        print(f"[atlas-access] {c['type']}: {c['email']} "
+              f"{c.get('teams') or c.get('was') or c.get('to')}")
+    acc["recent"] = (changes + acc["recent"])[:200]
+    acc["last_sync_at"] = now
+    if res["deferred"]:
+        print(f"[atlas-access] {len(res['deferred'])} login(s) missing from Atlas; removed if still "
+              f"missing at the next fetch: {res['deferred']}")
+
+
+def _atlas_commit(prepared, env: dict) -> None:
+    """Event-loop thread: apply a prepared build to the live tables."""
+    built, overlay = prepared
+    _atlas_apply_teams(built, overlay)
+    _atlas_sync_access(built, env)
+
+
+@app.get("/api/atlas/rollout")
+def atlas_rollout_status():
+    """Which teams are on Atlas, which were refused and why, and the login sync."""
+    st, acc = _ATLAS_STATE, _ATLAS_STATE["access"]
+    return {
+        "integration_enabled": atlas_client.is_enabled(),
+        "requested_teams": st["requested"],
+        "applied_teams": st["applied"],
+        "refused_teams": st["refused"],
+        "last_apply_at": st["last_apply_at"],
+        "last_error": st["last_error"],
+        "access_sync": {
+            "enabled": _atlas_access_sync_enabled(),
+            "active": access_control.synced_active(),
+            "meta": access_control.synced_meta(),
+            "summary": access_control.summarize(),
+            "pending_until_team_view_exists": acc["pending"],
+            "removals_waiting_for_second_fetch": sorted(acc["missing_since"]),
+            "refused_mass_removal": acc["refused"],
+            "recent_changes": acc["recent"][:50],
+            "last_sync_at": acc["last_sync_at"],
+        },
+    }
+
+
+@app.post("/api/atlas/access/accept")
+def atlas_access_accept():
+    """Allow one large batch of login removals that the guard refused."""
+    _ATLAS_STATE["access"]["accept_once"] = True
+    _ATLAS_STATE["sig"] = None      # re-evaluate on the next tick (~30 s)
+    return {"ok": True, "message": "The next Atlas sync may remove the refused logins.",
+            "refused": _ATLAS_STATE["access"]["refused"]}
 
 
 @app.post("/api/roster/refresh")
