@@ -39,6 +39,8 @@ import dynamic_roster
 # Atlas Teams feed (the future source of truth for teams / members / clients).
 # Polled in shadow mode until ATLAS_INTEGRATION_ENABLED=1 — see atlas_client.
 import atlas_client
+import atlas_mapping
+import atlas_diff
 
 # Google Sheets transport. Reads go through this so they can be switched from
 # unauthenticated public CSV export URLs to service-account Sheets API v4 calls
@@ -11284,6 +11286,94 @@ def atlas_refresh():
 def atlas_test_alert():
     """Post a test message to the Atlas outage webhook."""
     return atlas_client.send_test_alert()
+
+
+_ATLAS_DIFF_CACHE: dict = {"key": None, "at": None, "data": None}
+_ATLAS_DIFF_TTL = 300
+
+
+def _atlas_diff_cfgs(built: dict):
+    """(current, atlas) replay configs. `current` reads the live globals
+    without copying the client entries, so nothing live is mutated."""
+    atlas_diff.configure(
+        norm=_normalize_for_match, reverse_match=_reverse_match,
+        kw_matches_name=_kw_matches_name, is_internal_code=is_internal_code,
+        is_inactive_client=is_inactive_client, resolve_shared_client=resolve_shared_client,
+    )
+    current = atlas_diff.Cfg(
+        "current",
+        rosters={t: list(r) for t, r in TEAM_ROSTERS.items()},
+        clients=dict(TEAM_CLIENTS),            # dict order = find_team_for_client tie order
+        labels=TEAM_LETTER_MAP,
+        hidden=TEAM_HIDDEN_CLIENTS, overrides=TEAM_CLIENT_OVERRIDES,
+        shared_blocks=SHARED_CLIENT_TEAM_BLOCKS,
+    )
+    atlas = atlas_diff.Cfg(
+        "atlas",
+        rosters=built["TEAM_ROSTERS"],
+        clients={s: built["TEAM_CLIENTS"][s] for s in built["TEAM_ORDER"]},
+        labels=built["TEAM_LETTER_MAP"],
+        hidden=built["TEAM_HIDDEN_CLIENTS"], overrides=built["TEAM_CLIENT_OVERRIDES"],
+        shared_blocks=built["SHARED_CLIENT_TEAM_BLOCKS"],
+        multi_team_by_client=True,
+    )
+    return current, atlas
+
+
+@app.get("/api/atlas/diff")
+def atlas_diff_report(days: int = 90, team: str | None = None, refresh: int = 0):
+    """What the dashboard would show if the Atlas config replaced today's:
+    per Atlas team, members added / removed, clients kept / moved / new /
+    leaving with hours / time zone / billing differences, missing tabs, login
+    changes, and a replay of the last `days` of timesheet hours under both
+    configs. Read-only; ATLAS_INTEGRATION_ENABLED is not consulted.
+
+    ?team=team_d narrows the per-team sections; ?refresh=1 skips the 5-min cache.
+    """
+    days = min(max(int(days), 7), 120)
+    env = atlas_client.peek()
+    if not env["feed"]:
+        return JSONResponse({"error": "no_atlas_data", "status": atlas_client.get_status()},
+                            status_code=503)
+    key = (env["fetched_at"], days, team)
+    now = datetime.now()
+    c = _ATLAS_DIFF_CACHE
+    if not refresh and c["key"] == key and c["at"] and (now - c["at"]).total_seconds() < _ATLAS_DIFF_TTL:
+        return c["data"]
+
+    users = _get_users_cached()
+    overlay = atlas_mapping.load_overlay()
+    built = atlas_mapping.build(env["feed"], overlay, users)
+    current, atlas = _atlas_diff_cfgs(built)
+    end = now
+    start = end - timedelta(days=days)
+    rows = get_cached_rows(start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"))
+    report = atlas_diff.build_report(
+        rows=rows, current=current, atlas=atlas, atlas_cfg=built, overlay=overlay,
+        user_access=access_control.USER_ACCESS, days=days, team_filter=team,
+        timesheets_emails=({(u.get("EMAILADDRESS") or "").strip().lower() for u in users}
+                           if users else None),
+    )
+    overview = [{
+        "team": t["slug"], "atlas_name": t["atlas_name"], "lead": t["lead"],
+        "today": (f"{t['today']['label']} ({t['today']['team']})" if t["today"] else "new team"),
+        "identical_to_today": t["identical_to_today"], "ready_for_pilot": t["ready_for_pilot"],
+        "members": f"{t['members']['today_count']} -> {t['members']['atlas_count']}",
+        "client_hours_today_same_customers": t["replay"]["client_hours_today_same_customers"],
+        "client_hours_atlas": t["replay"]["client_hours_atlas"],
+        "blockers": t["blockers"],
+    } for t in report["teams"]]
+    data = {
+        "generated_at": now.isoformat(timespec="seconds"),
+        "integration_enabled": atlas_client.is_enabled(),
+        "atlas": {k: env[k] for k in ("source", "generated_at", "fetched_at", "age_seconds")},
+        "timesheets_users_available": users is not None,
+        "mapping_summary": built["summary"],
+        "overview": overview,
+        **report,
+    }
+    _ATLAS_DIFF_CACHE.update({"key": key, "at": now, "data": data})
+    return data
 
 
 @app.post("/api/roster/refresh")
