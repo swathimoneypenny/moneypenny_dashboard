@@ -1,0 +1,2170 @@
+{
+  "teams": {
+    "4ed1a82c-6bfa-412c-9c36-775f1de3ac18": {
+      "atlas_name": "Team A",
+      "slug": "team_a",
+      "include": true,
+      "legacy_team": "team_i",
+      "weekly_checklist_gid": "704609157",
+      "hidden_clients": [
+        "Fit Profit",
+        "FitProfit"
+      ]
+    },
+    "49558acd-faeb-4a1c-8a6b-4272a027e4f5": {
+      "atlas_name": "Team B",
+      "slug": "team_b",
+      "include": true,
+      "legacy_team": null,
+      "weekly_checklist_gid": null
+    },
+    "e7a28758-dfc4-4f90-975d-1dbfbfa35f7e": {
+      "atlas_name": "Team C",
+      "slug": "team_c",
+      "include": true,
+      "legacy_team": "team_c",
+      "weekly_checklist_gid": "1312977007"
+    },
+    "c0a35ac3-7ee8-414e-bf97-a5eca8d511e6": {
+      "atlas_name": "Team D",
+      "slug": "team_d",
+      "include": true,
+      "legacy_team": "team_d",
+      "weekly_checklist_gid": "885695460",
+      "hidden_clients": [
+        "L A H",
+        "LAH",
+        "LAH CPA",
+        "LAH CPAs"
+      ]
+    },
+    "5391e038-0314-444b-ad08-d3ad5e0df8ae": {
+      "atlas_name": "Team E",
+      "slug": "team_e",
+      "include": true,
+      "legacy_team": "team_e",
+      "weekly_checklist_gid": "730935679",
+      "client_overrides": [
+        "ASC Custom Books"
+      ]
+    },
+    "2c1eb35a-c16a-467f-b986-980bbd22eaa1": {
+      "atlas_name": "Team F",
+      "slug": "team_f",
+      "include": true,
+      "legacy_team": "team_f",
+      "weekly_checklist_gid": "1089038000",
+      "hidden_clients": [
+        "Empower Accounting"
+      ]
+    },
+    "3cf4ebee-1ea5-4e33-90ee-bcafe304f7f9": {
+      "atlas_name": "Team G",
+      "slug": "team_g",
+      "include": true,
+      "legacy_team": "team_g",
+      "weekly_checklist_gid": "1291078606",
+      "meeting": {
+        "day": "Friday",
+        "time": "8:30 AM IST",
+        "timezone_display": "IST (11:00 PM EST Thursday)",
+        "display": "Every Friday 8:30 AM IST (11:00 PM EST Thursday)",
+        "description": "EZ Ledger Weekly Meeting",
+        "client": "EZ Ledger"
+      }
+    },
+    "8a331ff9-898b-474f-a183-cc06d03dc63d": {
+      "atlas_name": "Team H",
+      "slug": "team_h",
+      "include": true,
+      "legacy_team": "team_m",
+      "weekly_checklist_gid": "387054095",
+      "hidden_clients": [
+        "Oh My ROI"
+      ]
+    },
+    "811294c7-b060-4468-bf72-38fa081a9e86": {
+      "atlas_name": "Team I",
+      "slug": "team_i",
+      "include": true,
+      "legacy_team": "team_n",
+      "weekly_checklist_gid": "1515770345"
+    },
+    "269a74c9-6bb7-4871-b00e-696e1b4efd09": {
+      "atlas_name": "Team J",
+      "slug": "team_j",
+      "include": true,
+      "legacy_team": "team_j",
+      "weekly_checklist_gid": "1110008086"
+    },
+    "d2c8756f-927b-430d-97bc-db41d50a20e0": {
+      "atlas_name": "Team K",
+      "slug": "team_k",
+      "include": true,
+      "legacy_team": "team_k",
+      "weekly_checklist_gid": "488571943"
+    },
+    "a66e23f4-c26c-4c78-8dae-3d8b7a0d0649": {
+      "atlas_name": "Team L",
+      "slug": "team_l",
+      "include": true,
+      "legacy_team": "team_l",
+      "weekly_checklist_gid": "694721645"
+    },
+    "6ada58d1-3965-4c47-8997-dadf2e274d6b": {
+      "atlas_name": "Team T",
+      "slug": "team_t",
+      "include": true,
+      "legacy_team": "team_t",
+      "weekly_checklist_gid": "2027349398",
+      "hidden_clients": [
+        "Financial Synergy",
+        "PREFLIGHT"
+      ],
+      "dropped_hidden_clients": [
+        "We Add Value"
+      ],
+      "shared_client_blocks": [
+        "PREFLIGHT"
+      ]
+    },
+    "8d91a705-db1b-4c32-82b0-26bc49579a9a": {
+      "atlas_name": "CleanUp",
+      "slug": "team_cleanup",
+      "include": false,
+      "legacy_team": null,
+      "weekly_checklist_gid": null,
+      "review_reason": "'CleanUp' is not a lettered team. Confirm it is an operational team, then set include to true."
+    }
+  },
+  "assignments": {
+    "ce1468b1-0fcc-414b-b1e1-96c6da116f47": {
+      "atlas_name": "LRA-Redmond",
+      "team_slug": "team_a",
+      "client_id": "8b46c882-9dd9-4350-9614-5fe59b141d4f",
+      "matched": {
+        "legacy_team": "team_i",
+        "entry": "Redmond",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 160,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Redmond",
+        "legacy_team": "team_i",
+        "gid": "1625384455"
+      },
+      "delays": [
+        {
+          "key": "redmond",
+          "gid": "227530337",
+          "legacy_team": "team_i"
+        }
+      ]
+    },
+    "bb318af4-299b-4d50-9ff2-08d64c825b34": {
+      "atlas_name": "CWB-Web Books",
+      "team_slug": "team_b",
+      "client_id": "8ef1d6fe-b69c-4f2b-b2b4-4c1e4ae8104c",
+      "matched": {
+        "legacy_team": "team_l",
+        "entry": "Web Books",
+        "how": "exact"
+      },
+      "fallback_tz": "EST"
+    },
+    "e96809fe-0ac2-45f4-8b63-ec2a3a5ee5af": {
+      "atlas_name": "DAC-DAA CPA",
+      "team_slug": "team_b",
+      "client_id": "36a9f760-0520-402e-b1db-06794802e9ca",
+      "matched": {
+        "legacy_team": "team_m",
+        "entry": "DAA CPA",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 0,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "DAA CPA",
+        "legacy_team": "team_m",
+        "gid": "800946343"
+      },
+      "delays": [
+        {
+          "key": "daa cpa",
+          "gid": "2126486701",
+          "legacy_team": "team_m"
+        }
+      ]
+    },
+    "d6511bcd-2c67-43c7-a58a-d4a782ec5317": {
+      "atlas_name": "Happy Soul",
+      "team_slug": "team_b",
+      "client_id": "ffbac0e8-f44f-44c5-aa02-73b58677e85b",
+      "matched": {
+        "legacy_team": "team_m",
+        "entry": "Happy Soul",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 0,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Happy Soul",
+        "legacy_team": "team_m",
+        "gid": "1869348518"
+      },
+      "delays": [
+        {
+          "key": "happy soul",
+          "gid": "992676495",
+          "legacy_team": "team_m"
+        }
+      ]
+    },
+    "5f6368dd-e7bb-4c74-8e35-5d71bb28219e": {
+      "atlas_name": "HSI-Helvetica",
+      "team_slug": "team_b",
+      "client_id": "d1177d6d-7dcc-46cb-ab0c-5c577929cb84",
+      "matched": {
+        "legacy_team": "team_m",
+        "entry": "Helvetica",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 0,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Helvetica",
+        "legacy_team": "team_m",
+        "gid": "529100105"
+      },
+      "delays": [
+        {
+          "key": "helvitica",
+          "gid": "2057092751",
+          "legacy_team": "team_m"
+        }
+      ]
+    },
+    "789a2bb6-087a-4821-a274-61a9915e606a": {
+      "atlas_name": "JMC-Manzelli Consulting",
+      "team_slug": "team_b",
+      "client_id": "78df015b-e338-4fea-8123-19f81cb5991e",
+      "matched": {
+        "legacy_team": "team_g",
+        "entry": "Manzelli Consulting",
+        "how": "exact"
+      },
+      "fallback_tz": "EST"
+    },
+    "511ee1ae-ce57-44aa-b6af-c9cabfd82779": {
+      "atlas_name": "KAF-Kacey Fitzpatrick",
+      "team_slug": "team_b",
+      "client_id": "c6f538d0-98e5-44e7-a7c7-97b9446d980e",
+      "matched": {
+        "legacy_team": "team_m",
+        "entry": "Kacey Fitzpatrick",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 0,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Kacey Fitz",
+        "legacy_team": "team_m",
+        "gid": "906864259"
+      },
+      "delays": [
+        {
+          "key": "kacey",
+          "gid": "1881407505",
+          "legacy_team": "team_m"
+        }
+      ]
+    },
+    "9207d2ea-b136-48d2-8a94-dd96e2355173": {
+      "atlas_name": "MIM-MALMI",
+      "team_slug": "team_b",
+      "client_id": "c3765424-f448-4eb6-95a4-f98ee798868a",
+      "matched": {
+        "legacy_team": "team_m",
+        "entry": "Malmi",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 0,
+      "fallback_tz": "PST"
+    },
+    "83b94779-185f-420e-b82b-1275dc8a19e9": {
+      "atlas_name": "NPC-Pokorny",
+      "team_slug": "team_b",
+      "client_id": "0b1af1ec-9c0e-4b94-98b2-a9ded5080cca",
+      "matched": {
+        "legacy_team": "team_m",
+        "entry": "Pokorny CPAs",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 60,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Pokorny",
+        "legacy_team": "team_m",
+        "gid": "1298034951"
+      },
+      "delays": [
+        {
+          "key": "pokorny",
+          "gid": "1265454301",
+          "legacy_team": "team_m"
+        }
+      ]
+    },
+    "b691a350-6bb4-4e3c-bb34-62e43d275198": {
+      "atlas_name": "PAC-Putman Accountancy Corporation",
+      "team_slug": "team_b",
+      "client_id": "76ee25e4-e7da-43e8-8157-5365599e2b72",
+      "matched": {
+        "legacy_team": "team_g",
+        "entry": "Putman Accountancy",
+        "how": "keyword 'putmanaccountancy' in name"
+      },
+      "fallback_tz": "PST"
+    },
+    "fe6ae30d-d27f-4f76-bdfc-a01cd64d9fe7": {
+      "atlas_name": "Shane Butler",
+      "team_slug": "team_b",
+      "client_id": "426527e3-6223-4a8b-8674-b88ce4a494ef",
+      "matched": {
+        "legacy_team": "team_m",
+        "entry": "Shane Butler",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 0,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Shane Bulter",
+        "legacy_team": "team_m",
+        "gid": "1865555336"
+      },
+      "delays": [
+        {
+          "key": "shane butler",
+          "gid": "250473014",
+          "legacy_team": "team_m"
+        }
+      ]
+    },
+    "35a36b45-5c66-4e54-83a0-a5a8926ac2b0": {
+      "atlas_name": "Sybilline Records",
+      "team_slug": "team_b",
+      "client_id": "4ee81f62-4d77-4b92-b62a-9936d206c5a4",
+      "matched": {
+        "legacy_team": "team_m",
+        "entry": "SYB-Sibylline",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 0,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Sibyline Record",
+        "legacy_team": "team_m",
+        "gid": "614383760"
+      },
+      "delays": [
+        {
+          "key": "sibylline",
+          "gid": "516412081",
+          "legacy_team": "team_m"
+        }
+      ]
+    },
+    "d911502e-15e9-4905-8059-1182166e7e38": {
+      "atlas_name": "AFS-Financial Synergy",
+      "team_slug": "team_c",
+      "client_id": "35448f90-626d-4269-b36a-ca022a68d3dd",
+      "matched": {
+        "legacy_team": "team_c",
+        "entry": "Financial Synergy",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 120,
+      "fallback_tz": "CST",
+      "bod_eod": {
+        "key": "Financial Synergy",
+        "legacy_team": "team_c",
+        "gid": "1048490178"
+      },
+      "delays": [
+        {
+          "key": "financial synergy",
+          "gid": "1909927729",
+          "legacy_team": "team_c"
+        }
+      ]
+    },
+    "f4011ca5-f806-455e-92fb-e4e41c79858c": {
+      "atlas_name": "BOP-Back Office People",
+      "team_slug": "team_c",
+      "client_id": "1614f4a2-fddb-44ff-a6af-6200c6161b0f",
+      "matched": {
+        "legacy_team": "team_b",
+        "entry": "Back Office People",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 120,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Backoffice",
+        "legacy_team": "team_b",
+        "gid": "1617642333"
+      },
+      "delays": [
+        {
+          "key": "back office people",
+          "gid": "426401586",
+          "legacy_team": "team_b"
+        }
+      ]
+    },
+    "2a8b228c-1c52-44ec-913f-b2c889052fa6": {
+      "atlas_name": "ESS-Sambrano Services",
+      "team_slug": "team_c",
+      "client_id": "080c0821-2614-413b-bb93-10537b703cd8",
+      "matched": {
+        "legacy_team": "team_c",
+        "entry": "Sambrano Services",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 60,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Sambrano Services",
+        "legacy_team": "team_c",
+        "gid": "2041501320"
+      },
+      "delays": [
+        {
+          "key": "sambrono service",
+          "gid": "1911560805",
+          "legacy_team": "team_c"
+        }
+      ]
+    },
+    "153b28ca-50a8-4263-8e2b-a927763b5bb6": {
+      "atlas_name": "KAL-Katy Advisors",
+      "team_slug": "team_c",
+      "client_id": "ec254ddd-a8c9-46da-a872-6f96c8d526d8",
+      "matched": {
+        "legacy_team": "team_b",
+        "entry": "Katy Advisors",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 80,
+      "fallback_tz": "CST",
+      "bod_eod": {
+        "key": "KATY",
+        "legacy_team": "team_b",
+        "gid": "1126093348"
+      },
+      "delays": [
+        {
+          "key": "Katy Advisors",
+          "gid": "1349962771",
+          "legacy_team": "team_b"
+        }
+      ]
+    },
+    "b4159324-da90-4e02-a868-bfb877285953": {
+      "atlas_name": "NGL-Neve",
+      "team_slug": "team_c",
+      "client_id": "abf08d21-d761-4066-a0a8-16088488f5e8",
+      "matched": {
+        "legacy_team": "team_c",
+        "entry": "Neve",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 40,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "Neve Group",
+        "legacy_team": "team_c",
+        "gid": "1639972569"
+      },
+      "delays": [
+        {
+          "key": "neve",
+          "gid": "1323234528",
+          "legacy_team": "team_c"
+        }
+      ]
+    },
+    "9d4b4728-6e9b-4f42-8e5d-aa4bc37d91e9": {
+      "atlas_name": "RSI-Radicle Science",
+      "team_slug": "team_c",
+      "client_id": "00e6c078-4d8f-4b1b-9754-0f8c7a45dd70",
+      "matched": {
+        "legacy_team": "team_c",
+        "entry": "Radicle Science",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 60,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Radicle Science",
+        "legacy_team": "team_c",
+        "gid": "857142819"
+      },
+      "delays": [
+        {
+          "key": "radicle sci",
+          "gid": "1626887593",
+          "legacy_team": "team_c"
+        }
+      ]
+    },
+    "f2cdf112-8362-4e46-b407-08d846837b64": {
+      "atlas_name": "RTG-RDG Tax Group",
+      "team_slug": "team_c",
+      "client_id": "0ccd611c-071f-4802-a95c-eb91b4db9b4b",
+      "matched": {
+        "legacy_team": "team_c",
+        "entry": "RDG Tax Group",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 60,
+      "fallback_tz": "CST",
+      "bod_eod": {
+        "key": "RDG Tax",
+        "legacy_team": "team_c",
+        "gid": "677171439"
+      },
+      "delays": [
+        {
+          "key": "rdg tax",
+          "gid": "456000129",
+          "legacy_team": "team_c"
+        }
+      ]
+    },
+    "e914de0d-5863-4420-8a80-92128d9761b5": {
+      "atlas_name": "SBR-Stay by Rafa",
+      "team_slug": "team_c",
+      "client_id": "51be6773-6e25-4229-ab0b-9e6dd2bdc3eb",
+      "matched": {
+        "legacy_team": "team_c",
+        "entry": "Stay by Rafa",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 80,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "Stay By Rafa",
+        "legacy_team": "team_c",
+        "gid": "1792355847"
+      },
+      "delays": [
+        {
+          "key": "stay rafa",
+          "gid": "1713393298",
+          "legacy_team": "team_c"
+        }
+      ]
+    },
+    "a6e45200-aee7-498f-a09f-5b04e30af106": {
+      "atlas_name": "SFH-Summit Financials",
+      "team_slug": "team_c",
+      "client_id": "533c3a98-575d-4271-9581-0453b110087a",
+      "matched": null
+    },
+    "d74eee94-b017-4453-a891-d107db9a0f35": {
+      "atlas_name": "AIS-AIS Solutions",
+      "team_slug": "team_d",
+      "client_id": "500e487d-8a56-4e74-8704-bfd863ad9e4e",
+      "matched": {
+        "legacy_team": "team_d",
+        "entry": "AIS Solutions",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 560,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "AIS",
+        "legacy_team": "team_d",
+        "gid": "630505979"
+      },
+      "delays": [
+        {
+          "key": "ais solutions",
+          "gid": "1283683586",
+          "legacy_team": "team_d"
+        }
+      ]
+    },
+    "79d818a4-2aae-43a8-9808-d8ad5eb9d211": {
+      "atlas_name": "RFI-Financly",
+      "team_slug": "team_d",
+      "client_id": "7fe64458-26e2-43ad-9499-0541723c0466",
+      "matched": {
+        "legacy_team": "team_d",
+        "entry": "Financly",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 320,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "Financly",
+        "legacy_team": "team_d",
+        "gid": "742512208"
+      },
+      "delays": [
+        {
+          "key": "financly",
+          "gid": "736413282",
+          "legacy_team": "team_d"
+        }
+      ]
+    },
+    "12a8ffaa-507f-4282-94e2-71b9113fb00d": {
+      "atlas_name": "ASC-Custom Books",
+      "team_slug": "team_e",
+      "client_id": "5c53a3d6-9433-46a3-9551-15037441b37c",
+      "matched": {
+        "legacy_team": "team_e",
+        "entry": "ASC Custom Books",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 320,
+      "fallback_tz": "PST",
+      "delays": [
+        {
+          "key": "asc custom books",
+          "gid": "1718260091",
+          "legacy_team": "team_e"
+        }
+      ],
+      "bod_eod": {
+        "key": "ACS",
+        "gid": "955761467",
+        "legacy_team": "team_e",
+        "note": "Hand-added 2026-12-06: Team E's BOD/EOD tab is titled 'ACS' (typo for ASC)."
+      }
+    },
+    "95326887-3513-448b-aa6e-8becd40dd672": {
+      "atlas_name": "ISC-Inspire CPA",
+      "team_slug": "team_f",
+      "client_id": "78289211-0cf8-4716-a3fa-d16a2fe4b98f",
+      "matched": {
+        "legacy_team": "team_f",
+        "entry": "Inspire Advisors & CPA",
+        "how": "keyword 'inspire' in name"
+      },
+      "fallback_est_hrs": 80,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "Inspire Advisors & CPA",
+        "legacy_team": "team_f",
+        "gid": "1349859745"
+      },
+      "delays": [
+        {
+          "key": "inspire advisors",
+          "gid": "433251005",
+          "legacy_team": "team_f"
+        }
+      ]
+    },
+    "18c5dfe8-3727-46f6-872f-2800ee77655a": {
+      "atlas_name": "NVC-Nisivoccia",
+      "team_slug": "team_f",
+      "client_id": "8ceafdd3-6c98-461a-9b9b-e2ff8ba24802",
+      "matched": {
+        "legacy_team": "team_b",
+        "entry": "NisiVoccia",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 100,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "Nisivoccia",
+        "legacy_team": "team_b",
+        "gid": "1774184677"
+      },
+      "delays": [
+        {
+          "key": "Nisivoccia",
+          "gid": "146469907",
+          "legacy_team": "team_b"
+        }
+      ]
+    },
+    "028bb27f-0168-4116-85b7-258e37d52eab": {
+      "atlas_name": "PAL-Pereira Azevedo",
+      "team_slug": "team_f",
+      "client_id": "b8c95260-4b1e-44ce-86da-576d8c903d33",
+      "matched": {
+        "legacy_team": "team_f",
+        "entry": "Pereira Azevedo",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 80,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Pereira Azevedo",
+        "legacy_team": "team_f",
+        "gid": "609837330"
+      },
+      "delays": [
+        {
+          "key": "pereira azevedo",
+          "gid": "2140023746",
+          "legacy_team": "team_f"
+        }
+      ]
+    },
+    "0017faf3-e89f-4892-9bbc-070bf801b6da": {
+      "atlas_name": "SCB-Soco",
+      "team_slug": "team_f",
+      "client_id": "438e6eae-eedc-45a6-ab9a-6d0df0042d4b",
+      "matched": {
+        "legacy_team": "team_f",
+        "entry": "SoCo",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 200,
+      "fallback_tz": "CST",
+      "bod_eod": {
+        "key": "SoCo",
+        "legacy_team": "team_f",
+        "gid": "1935170437"
+      },
+      "delays": [
+        {
+          "key": "soco",
+          "gid": "1429130293",
+          "legacy_team": "team_f"
+        }
+      ]
+    },
+    "5d000951-dbbb-4223-b376-ea871db5bb32": {
+      "atlas_name": "Scott's Law SD",
+      "team_slug": "team_f",
+      "client_id": "7fc7797b-b013-4ca6-9fda-f378d64107dc",
+      "matched": {
+        "legacy_team": "team_f",
+        "entry": "Scotts Laws",
+        "how": "keyword 'scottslaws' in name"
+      },
+      "billing_override": "hourly",
+      "fallback_est_hrs": 0,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Scotts Laws",
+        "legacy_team": "team_f",
+        "gid": "139250466"
+      },
+      "delays": [
+        {
+          "key": "scotts laws",
+          "gid": "1565152388",
+          "legacy_team": "team_f"
+        }
+      ]
+    },
+    "fae2730c-bf02-46ec-9fd7-16cf8a21df8f": {
+      "atlas_name": "EZL-Ez Ledger",
+      "team_slug": "team_g",
+      "client_id": "f888a1e1-92a4-4a84-9cf5-e2b005589a63",
+      "matched": {
+        "legacy_team": "team_g",
+        "entry": "Ez Ledger",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 240,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "EZ Ledger",
+        "legacy_team": "team_g",
+        "gid": "535352390"
+      },
+      "delays": [
+        {
+          "key": "ezledger",
+          "gid": "568156373",
+          "legacy_team": "team_g"
+        }
+      ]
+    },
+    "a70f787f-0c0f-4b6e-bf3b-b53be6dbc4ec": {
+      "atlas_name": "JMC-Manzelli Consulting",
+      "team_slug": "team_g",
+      "client_id": "78df015b-e338-4fea-8123-19f81cb5991e",
+      "matched": {
+        "legacy_team": "team_g",
+        "entry": "Manzelli Consulting",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 120,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "Jeo Manzelli",
+        "legacy_team": "team_g",
+        "gid": "2126272770"
+      },
+      "delays": [
+        {
+          "key": "manzelli",
+          "gid": "1255292486",
+          "legacy_team": "team_g"
+        }
+      ]
+    },
+    "d1680f36-f8d7-4065-87f3-84397d5b351b": {
+      "atlas_name": "LAA-Artesani",
+      "team_slug": "team_g",
+      "client_id": "4b4a9c38-f82b-4e01-9425-8d4ade3926bf",
+      "matched": {
+        "legacy_team": "team_g",
+        "entry": "LAA-Artesani Accounting",
+        "how": "exact"
+      },
+      "billing_override": "hourly",
+      "fallback_est_hrs": 0,
+      "fallback_tz": "EST",
+      "note": "Part of Proper Trust billing group",
+      "bod_eod": {
+        "key": "Artesani Accounting",
+        "legacy_team": "team_g",
+        "gid": "1692283"
+      },
+      "delays": [
+        {
+          "key": "artesani",
+          "gid": "1327466892",
+          "legacy_team": "team_g"
+        }
+      ]
+    },
+    "9adeee90-302a-47f0-9b51-3e193caf3edd": {
+      "atlas_name": "MNL-Mintage Labs",
+      "team_slug": "team_g",
+      "client_id": "c1a7ec3d-edce-4e26-8b42-9304ad276247",
+      "matched": {
+        "legacy_team": "team_g",
+        "entry": "Mintage Labs",
+        "how": "exact"
+      },
+      "billing_override": "hourly",
+      "fallback_est_hrs": 0,
+      "fallback_tz": "EST",
+      "note": "Part of Proper Trust billing group",
+      "bod_eod": {
+        "key": "Mintage Lab",
+        "legacy_team": "team_g",
+        "gid": "415661635"
+      },
+      "delays": [
+        {
+          "key": "mintage",
+          "gid": "1972095391",
+          "legacy_team": "team_g"
+        }
+      ]
+    },
+    "57130fc4-5e73-4a64-af0d-50e29a8337ca": {
+      "atlas_name": "OLB-Ollin Balance",
+      "team_slug": "team_g",
+      "client_id": "e681938e-c511-4249-b9c5-febefebe5ed1",
+      "matched": {
+        "legacy_team": "team_g",
+        "entry": "Ollin Balance",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 160,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "Ollinbalance",
+        "legacy_team": "team_a",
+        "gid": "677777582"
+      },
+      "delays": [
+        {
+          "key": "ollin balance",
+          "gid": "213832720",
+          "legacy_team": "team_a"
+        }
+      ]
+    },
+    "b424539d-d821-4f71-868c-2ce8a0d0535b": {
+      "atlas_name": "OMR-Oh My ROI",
+      "team_slug": "team_g",
+      "client_id": "1b471a72-da4a-4b14-9590-00427475a5f3",
+      "matched": {
+        "legacy_team": "team_g",
+        "entry": "Oh My ROI",
+        "how": "exact"
+      },
+      "billing_override": "hourly",
+      "fallback_est_hrs": 0,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "Oh My ROI",
+        "legacy_team": "team_g",
+        "gid": "901566119"
+      },
+      "delays": [
+        {
+          "key": "oh my roi",
+          "gid": "1845759061",
+          "legacy_team": "team_g"
+        }
+      ]
+    },
+    "a7674193-bfae-4048-b789-373de09ba833": {
+      "atlas_name": "PAC-Putman Accountancy Corporation",
+      "team_slug": "team_g",
+      "client_id": "76ee25e4-e7da-43e8-8157-5365599e2b72",
+      "matched": {
+        "legacy_team": "team_g",
+        "entry": "Putman Accountancy",
+        "how": "keyword 'putmanaccountancy' in name"
+      },
+      "fallback_est_hrs": 40,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Putman Accountancy",
+        "legacy_team": "team_g",
+        "gid": "175850952"
+      },
+      "delays": [
+        {
+          "key": "putman accounting",
+          "gid": "897073748",
+          "legacy_team": "team_g"
+        }
+      ]
+    },
+    "3763ad8f-f3b3-4951-9c0e-aa977af3cf87": {
+      "atlas_name": "SFH-Summit Financials",
+      "team_slug": "team_g",
+      "client_id": "533c3a98-575d-4271-9581-0453b110087a",
+      "matched": null
+    },
+    "13a1bac0-58c7-45ef-b7e0-1049576784e7": {
+      "atlas_name": "TPT-Proper Trust",
+      "team_slug": "team_g",
+      "client_id": "d5ce019e-be55-489f-9114-7d8736ee4bca",
+      "matched": {
+        "legacy_team": "team_g",
+        "entry": "Proper Trust",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 160,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "The Proper Trust",
+        "legacy_team": "team_g",
+        "gid": "892917002"
+      },
+      "delays": [
+        {
+          "key": "propertrust",
+          "gid": "1972853558",
+          "legacy_team": "team_g"
+        }
+      ]
+    },
+    "bb8c0fdf-f6b4-40cf-83b4-cdb7c7985de5": {
+      "atlas_name": "TWJ-Taxes with Jones",
+      "team_slug": "team_g",
+      "client_id": "fb2ac528-94e3-4b52-9011-70e92a941abc",
+      "matched": {
+        "legacy_team": "team_m",
+        "entry": "Taxes with Jones",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 80,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Taxes With Jones",
+        "legacy_team": "team_m",
+        "gid": "1745415506"
+      },
+      "delays": [
+        {
+          "key": "tax with jones",
+          "gid": "872413982",
+          "legacy_team": "team_m"
+        }
+      ]
+    },
+    "f12d0794-8f97-41b0-b969-33b03b627c66": {
+      "atlas_name": "ABS-Accnt Benefits",
+      "team_slug": "team_h",
+      "client_id": "f843bc7a-d2be-4d0a-8da4-750e9464f7a7",
+      "matched": {
+        "legacy_team": "team_m",
+        "entry": "ABS",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 80,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "ABS",
+        "legacy_team": "team_m",
+        "gid": "1190948043"
+      },
+      "delays": [
+        {
+          "key": "abs",
+          "gid": "1912713326",
+          "legacy_team": "team_m"
+        }
+      ]
+    },
+    "a0d565a5-5907-4d49-9288-07b5ad7af9ce": {
+      "atlas_name": "JBA-JB Advisory",
+      "team_slug": "team_h",
+      "client_id": "050ee89a-a83b-43b7-8e7d-5fa1ed855c7a",
+      "matched": {
+        "legacy_team": "team_h",
+        "entry": "JB Advisory",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 320,
+      "fallback_tz": "MST",
+      "bod_eod": {
+        "key": "JB Advisory",
+        "legacy_team": "team_h",
+        "gid": "1518865569"
+      },
+      "delays": [
+        {
+          "key": "jb advisory",
+          "gid": "79293325",
+          "legacy_team": "team_h"
+        }
+      ]
+    },
+    "a5e569f1-a3ed-4fa2-94f7-9196cea3848d": {
+      "atlas_name": "C4F-Core 4",
+      "team_slug": "team_i",
+      "client_id": "9c60897d-e19b-4ce3-83f5-3180375adf78",
+      "matched": {
+        "legacy_team": "team_n",
+        "entry": "Core 4",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 100,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Core4",
+        "legacy_team": "team_i",
+        "gid": "1618364342"
+      },
+      "delays": [
+        {
+          "key": "core4",
+          "gid": "1733835502",
+          "legacy_team": "team_i"
+        }
+      ]
+    },
+    "83ac6bf4-4fec-47fc-8cc5-f361e7e15eaa": {
+      "atlas_name": "EQC-Equity Champs",
+      "team_slug": "team_i",
+      "client_id": "d5b24ffa-26e6-4f6f-b278-913ce7c479eb",
+      "matched": {
+        "legacy_team": "team_m",
+        "entry": "Equity Champions",
+        "how": "keyword 'equitychamp' in name"
+      },
+      "fallback_est_hrs": 0,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "Equity Champs",
+        "legacy_team": "team_m",
+        "gid": "1837318471"
+      },
+      "delays": [
+        {
+          "key": "equity camps",
+          "gid": "717863282",
+          "legacy_team": "team_m"
+        }
+      ]
+    },
+    "e4df614b-5bf0-4f14-a2ef-3d434366b478": {
+      "atlas_name": "FPS-FitProfit Solutions",
+      "team_slug": "team_i",
+      "client_id": "d715d61a-6eba-4625-8c5e-7d1c38b907e5",
+      "matched": {
+        "legacy_team": "team_n",
+        "entry": "FitProfit Solutions",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 80,
+      "fallback_tz": "CST",
+      "bod_eod": {
+        "key": "FitProfit Solutions",
+        "legacy_team": "team_n",
+        "gid": "1900219561"
+      },
+      "delays": [
+        {
+          "key": "fit profit solution",
+          "gid": "1658682498",
+          "legacy_team": "team_n"
+        }
+      ]
+    },
+    "e3634aa2-eb06-4bdd-9e78-f0da4e0494d0": {
+      "atlas_name": "TBA-Beacon Advisors",
+      "team_slug": "team_i",
+      "client_id": "c3fe8b95-4ce2-4188-85be-d1c8cf6386dd",
+      "matched": {
+        "legacy_team": "team_n",
+        "entry": "Beacon Advisors",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 120,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "Beacon Advisors",
+        "legacy_team": "team_n",
+        "gid": "2059901996"
+      },
+      "delays": [
+        {
+          "key": "beacon advisor",
+          "gid": "971993840",
+          "legacy_team": "team_n"
+        }
+      ]
+    },
+    "f525267b-1207-4063-8657-e23e6c38dd25": {
+      "atlas_name": "TTC-Tim Thompson",
+      "team_slug": "team_i",
+      "client_id": "c062263c-98e0-4b88-999b-4bbb0005ee43",
+      "matched": {
+        "legacy_team": "team_n",
+        "entry": "Tim Thompson",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 40,
+      "fallback_tz": "CST",
+      "bod_eod": {
+        "key": "Tim Thompson",
+        "legacy_team": "team_n",
+        "gid": "2066456112"
+      },
+      "delays": [
+        {
+          "key": "tim thompson",
+          "gid": "131850060",
+          "legacy_team": "team_n"
+        }
+      ]
+    },
+    "bc035671-e523-41a2-ac69-02b988e3a095": {
+      "atlas_name": "WAA-Wills Accounting",
+      "team_slug": "team_i",
+      "client_id": "50444a95-6710-47db-8e51-9f1da49a44d8",
+      "matched": null
+    },
+    "82de05e0-0560-4081-a1c2-7797534b7a5a": {
+      "atlas_name": "GFA-Go Figure Accounting",
+      "team_slug": "team_j",
+      "client_id": "565be072-d872-4920-a5c6-785bbde2ca11",
+      "matched": {
+        "legacy_team": "team_j",
+        "entry": "GFA",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 640,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "Go Figure Accounting",
+        "legacy_team": "team_j",
+        "gid": "113518047"
+      },
+      "delays": [
+        {
+          "key": "gfa",
+          "gid": "652109970",
+          "legacy_team": "team_j"
+        }
+      ]
+    },
+    "74e4945d-a00c-4ee9-812f-2d2850f2095e": {
+      "atlas_name": "APC-Portnoy CPA",
+      "team_slug": "team_k",
+      "client_id": "9548823c-bb33-4e23-a586-5025c7b780a0",
+      "matched": {
+        "legacy_team": "team_k",
+        "entry": "Portnoy CPA",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 320,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "Portnoy CPA",
+        "legacy_team": "team_k",
+        "gid": "1829121366"
+      },
+      "delays": [
+        {
+          "key": "portnoy",
+          "gid": "1016105895",
+          "legacy_team": "team_k"
+        }
+      ]
+    },
+    "37a19ff5-4b83-48a0-9614-efb2723b917c": {
+      "atlas_name": "CBM-CBMS",
+      "team_slug": "team_k",
+      "client_id": "aff5c330-46d1-4525-8ecc-2e0db645b88e",
+      "matched": {
+        "legacy_team": "team_b",
+        "entry": "CBMS",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 160,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "CBMS",
+        "legacy_team": "team_b",
+        "gid": "1552758839"
+      },
+      "delays": [
+        {
+          "key": "cbms",
+          "gid": "2018676923",
+          "legacy_team": "team_b"
+        }
+      ]
+    },
+    "d603db1a-e860-4424-9c2a-d24268d1a84a": {
+      "atlas_name": "EPA-Empower Accounting",
+      "team_slug": "team_k",
+      "client_id": "696fd499-441d-4714-908a-f81e38c53805",
+      "matched": {
+        "legacy_team": "team_k",
+        "entry": "Empower Accounting",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 80,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Empower",
+        "legacy_team": "team_k",
+        "gid": "64928295"
+      },
+      "delays": [
+        {
+          "key": "empower accounting",
+          "gid": "692364230",
+          "legacy_team": "team_k"
+        }
+      ]
+    },
+    "200edc71-3a8f-4274-b215-78d2ea498ce2": {
+      "atlas_name": "MOC-Modern CPAs",
+      "team_slug": "team_k",
+      "client_id": "740864d3-7b7d-4643-80a3-ccc5a83b029a",
+      "matched": {
+        "legacy_team": "team_k",
+        "entry": "Modern CPAs",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 320,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Modern CPA",
+        "legacy_team": "team_k",
+        "gid": "91793281"
+      },
+      "delays": [
+        {
+          "key": "modern cpa",
+          "gid": "1054202184",
+          "legacy_team": "team_k"
+        }
+      ]
+    },
+    "a697bc35-fcce-420f-9df4-3befcd58aceb": {
+      "atlas_name": "BBJ-Baker Bookkeeps",
+      "team_slug": "team_l",
+      "client_id": "22aa0d76-0767-42b1-98c0-f8511e31a90e",
+      "matched": {
+        "legacy_team": "team_l",
+        "entry": "Baker Bookkeeps",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 80,
+      "fallback_tz": "CST",
+      "bod_eod": {
+        "key": "BakerBookkeeps",
+        "legacy_team": "team_l",
+        "gid": "1724037432"
+      },
+      "delays": [
+        {
+          "key": "baker books",
+          "gid": "2133646169",
+          "legacy_team": "team_l"
+        }
+      ]
+    },
+    "f7f2fef8-dd6e-4cbc-b73b-f4d81814ab74": {
+      "atlas_name": "CWB-Web Books",
+      "team_slug": "team_l",
+      "client_id": "8ef1d6fe-b69c-4f2b-b2b4-4c1e4ae8104c",
+      "matched": {
+        "legacy_team": "team_l",
+        "entry": "Web Books",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 80,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "Web Books",
+        "legacy_team": "team_l",
+        "gid": "141444981"
+      },
+      "delays": [
+        {
+          "key": "webbooks",
+          "gid": "1536427229",
+          "legacy_team": "team_l"
+        }
+      ]
+    },
+    "425b06ba-531f-4a63-9868-e35a166bd1f0": {
+      "atlas_name": "DAA-Debra Angiletti",
+      "team_slug": "team_l",
+      "client_id": "0c9b9c51-1d8f-43fa-bd5d-0c147f3fb29c",
+      "matched": {
+        "legacy_team": "team_l",
+        "entry": "Debra Angiletti",
+        "how": "exact"
+      },
+      "billing_override": "hourly",
+      "fallback_est_hrs": 0,
+      "fallback_tz": "CST"
+    },
+    "82c99d22-9334-4e94-8c7d-e8829c805779": {
+      "atlas_name": "HGA-Henderson, Grealis & Assoc PC, CPA Taxsense",
+      "team_slug": "team_l",
+      "client_id": "435a0984-a738-4e35-a6f5-52335004283e",
+      "matched": {
+        "legacy_team": "team_l",
+        "entry": "Taxsense",
+        "how": "keyword 'taxsense' in name"
+      },
+      "fallback_est_hrs": 160,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "TaxSense",
+        "legacy_team": "team_l",
+        "gid": "1847933640"
+      },
+      "delays": [
+        {
+          "key": "taxsense",
+          "gid": "1595692974",
+          "legacy_team": "team_l"
+        }
+      ]
+    },
+    "40fff5ff-342f-4e23-930d-ce14587a5b3a": {
+      "atlas_name": "LAH-LAH CPAs",
+      "team_slug": "team_l",
+      "client_id": "e688f2ea-c8aa-4f28-87fd-25571cff5645",
+      "matched": {
+        "legacy_team": "team_l",
+        "entry": "LAH",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 80,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "LAH",
+        "legacy_team": "team_l",
+        "gid": "126056103"
+      },
+      "delays": [
+        {
+          "key": "lah",
+          "gid": "641886372",
+          "legacy_team": "team_l"
+        }
+      ]
+    },
+    "1c83457a-fa23-4fa2-9efa-07c30ba6c0ad": {
+      "atlas_name": "OHI-Officeheads",
+      "team_slug": "team_l",
+      "client_id": "e687e055-fb51-4e24-814f-0537cf7ec5c8",
+      "matched": {
+        "legacy_team": "team_l",
+        "entry": "Officeheads",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 80,
+      "fallback_tz": "CST",
+      "bod_eod": {
+        "key": "OfficeHeads",
+        "legacy_team": "team_l",
+        "gid": "989562601"
+      },
+      "delays": [
+        {
+          "key": "officeheads",
+          "gid": "419095802",
+          "legacy_team": "team_l"
+        }
+      ]
+    },
+    "996dd0df-d86f-4d9e-8f03-1b961b43a0dd": {
+      "atlas_name": "SDC-Capital Ventures",
+      "team_slug": "team_l",
+      "client_id": "734a388c-c3ca-4cb2-ad9a-b9a065fcf5fa",
+      "matched": {
+        "legacy_team": "team_l",
+        "entry": "SDC Group",
+        "how": "keyword 'sdc' in name"
+      },
+      "billing_override": "hourly",
+      "fallback_est_hrs": 0,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "SDC Group",
+        "legacy_team": "team_l",
+        "gid": "1062995821"
+      },
+      "delays": [
+        {
+          "key": "sdc groups",
+          "gid": "1187817497",
+          "legacy_team": "team_l"
+        }
+      ]
+    },
+    "1f60c48e-f253-4c6c-9530-2033c1b36bb4": {
+      "atlas_name": "BFI-Business Fitness",
+      "team_slug": "team_t",
+      "client_id": "f6dfb5b2-692d-4d44-8cce-519701318df5",
+      "matched": {
+        "legacy_team": "team_t",
+        "entry": "Business Fitness",
+        "how": "exact"
+      },
+      "billing_override": "tax",
+      "fallback_est_hrs": 0,
+      "fallback_tz": "AEST",
+      "bod_eod": {
+        "key": "Business Fitness",
+        "legacy_team": "team_t",
+        "gid": "181336899"
+      }
+    },
+    "1cdd5906-314a-4800-bed8-a70c4b543041": {
+      "atlas_name": "DBT-David Beck",
+      "team_slug": "team_t",
+      "client_id": "21312b48-f3fb-410c-8e71-a294c5599658",
+      "matched": {
+        "legacy_team": "team_t",
+        "entry": "David Beck",
+        "how": "exact"
+      },
+      "billing_override": "tax",
+      "fallback_est_hrs": 0,
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "David Beck CPA",
+        "legacy_team": "team_t",
+        "gid": "586798551"
+      }
+    },
+    "4cae5d6e-20d1-46d2-bb15-d133a7e9d731": {
+      "atlas_name": "HJK-HJK",
+      "team_slug": "team_t",
+      "client_id": "bed19639-5c5b-4f2a-9895-43a657ce0381",
+      "matched": null
+    },
+    "536c0cef-cb3e-45aa-ab59-d3fec4ccf559": {
+      "atlas_name": "ISC-Inspire CPA",
+      "team_slug": "team_t",
+      "client_id": "78289211-0cf8-4716-a3fa-d16a2fe4b98f",
+      "matched": {
+        "legacy_team": "team_t",
+        "entry": "Inspire Advisors & CPA - Tax",
+        "how": "keyword 'iscinspire' in name"
+      },
+      "billing_override": "tax",
+      "fallback_est_hrs": 0,
+      "fallback_tz": "EST",
+      "note": "Tax work — bookkeeping handled by Team F"
+    },
+    "ad434bf4-13c0-4a41-bf5b-0a6831e58a8b": {
+      "atlas_name": "JBC-Jim Baltimore",
+      "team_slug": "team_t",
+      "client_id": "f773395a-80ba-4b3e-bced-b298b936e547",
+      "matched": {
+        "legacy_team": "team_t",
+        "entry": "Jim Baltimore",
+        "how": "exact"
+      },
+      "billing_override": "tax",
+      "fallback_est_hrs": 0,
+      "fallback_tz": "MST",
+      "bod_eod": {
+        "key": "Jim Baltimore",
+        "legacy_team": "team_t",
+        "gid": "987946767"
+      }
+    },
+    "f9a7e5d7-afb3-46fe-84e8-97fa7721ca13": {
+      "atlas_name": "KCO-KCO, Inc",
+      "team_slug": "team_t",
+      "client_id": "7f151792-5f0c-46ce-b86c-9a1a62af4b73",
+      "matched": null
+    },
+    "2572d100-5dc3-49a4-a018-69aebbf2529b": {
+      "atlas_name": "LAH-LAH CPAs",
+      "team_slug": "team_t",
+      "client_id": "e688f2ea-c8aa-4f28-87fd-25571cff5645",
+      "matched": {
+        "legacy_team": "team_l",
+        "entry": "LAH",
+        "how": "exact"
+      },
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "LAH",
+        "legacy_team": "team_t",
+        "gid": "456196997"
+      }
+    },
+    "12c706c2-2b91-4754-92f0-78f10bb316dc": {
+      "atlas_name": "MCT-MC Tax Advisors",
+      "team_slug": "team_t",
+      "client_id": "efcee0f8-5b76-4a72-a519-f8a058dc82b4",
+      "matched": {
+        "legacy_team": "team_t",
+        "entry": "MC Tax Advisors",
+        "how": "exact"
+      },
+      "billing_override": "tax",
+      "fallback_est_hrs": 0,
+      "fallback_tz": "CST",
+      "bod_eod": {
+        "key": "M CTax Advisors",
+        "legacy_team": "team_t",
+        "gid": "1912356174"
+      }
+    },
+    "36b97ac2-ef62-4cbc-98c2-ee7d8e2edfe8": {
+      "atlas_name": "NGL-Neve",
+      "team_slug": "team_t",
+      "client_id": "abf08d21-d761-4066-a0a8-16088488f5e8",
+      "matched": {
+        "legacy_team": "team_t",
+        "entry": "Neve",
+        "how": "exact"
+      },
+      "billing_override": "tax",
+      "fallback_est_hrs": 0,
+      "fallback_tz": "EST"
+    },
+    "29ff6808-0846-4305-8970-85c997e9bcae": {
+      "atlas_name": "OHI-Officeheads",
+      "team_slug": "team_t",
+      "client_id": "e687e055-fb51-4e24-814f-0537cf7ec5c8",
+      "matched": {
+        "legacy_team": "team_t",
+        "entry": "Officeheads, Inc.",
+        "how": "exact"
+      },
+      "billing_override": "tax",
+      "fallback_est_hrs": 0,
+      "fallback_tz": "CST",
+      "bod_eod": {
+        "key": "OfficeHeads",
+        "legacy_team": "team_t",
+        "gid": "936264188"
+      }
+    },
+    "1dd072d3-168b-45f9-9399-42571a9401fc": {
+      "atlas_name": "RTG-RDG Tax Group",
+      "team_slug": "team_t",
+      "client_id": "0ccd611c-071f-4802-a95c-eb91b4db9b4b",
+      "matched": {
+        "legacy_team": "team_c",
+        "entry": "RDG Tax Group",
+        "how": "exact"
+      },
+      "fallback_tz": "CST"
+    },
+    "a4c1d94b-8222-4f1f-9abf-e9d3127f59ad": {
+      "atlas_name": "TTC-Tim Thompson",
+      "team_slug": "team_t",
+      "client_id": "c062263c-98e0-4b88-999b-4bbb0005ee43",
+      "matched": {
+        "legacy_team": "team_t",
+        "entry": "Tim Thompson",
+        "how": "exact"
+      },
+      "billing_override": "tax",
+      "fallback_est_hrs": 0,
+      "fallback_tz": "CST",
+      "bod_eod": {
+        "key": "Tim Thompson",
+        "legacy_team": "team_t",
+        "gid": "1514337330"
+      }
+    },
+    "65cee2cf-a381-4d45-9f57-fff883072b57": {
+      "atlas_name": "We Add Value",
+      "team_slug": "team_t",
+      "client_id": "86d5dff0-aa97-4557-af70-4d20d4cc44f7",
+      "matched": null
+    },
+    "fb97ee4f-a6b4-477c-92be-c33d449ddace": {
+      "atlas_name": "WHH-Wiebe",
+      "team_slug": "team_t",
+      "client_id": "882ce36e-2b39-4e69-a3f0-d15853735ed1",
+      "matched": {
+        "legacy_team": "team_t",
+        "entry": "Wiebe Hinton Hambalek",
+        "how": "exact"
+      },
+      "fallback_est_hrs": 960,
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Wiebe",
+        "legacy_team": "team_t",
+        "gid": "132754161"
+      },
+      "delays": [
+        {
+          "key": "wiebe",
+          "gid": "1773308048",
+          "legacy_team": "team_t"
+        }
+      ]
+    },
+    "fb2a6173-5a27-4337-a99e-9e902c0d6348": {
+      "atlas_name": "BRL-BKP Repair",
+      "team_slug": "team_cleanup",
+      "client_id": "cfd5cc55-ae3f-45e7-85da-7e28164c3800",
+      "matched": null
+    }
+  },
+  "clients": {
+    "8b46c882-9dd9-4350-9614-5fe59b141d4f": {
+      "atlas_name": "LRA-Redmond",
+      "ts_aliases": [
+        "Redmond"
+      ]
+    },
+    "8ef1d6fe-b69c-4f2b-b2b4-4c1e4ae8104c": {
+      "atlas_name": "CWB-Web Books",
+      "ts_aliases": [
+        "Web Books"
+      ]
+    },
+    "36a9f760-0520-402e-b1db-06794802e9ca": {
+      "atlas_name": "DAC-DAA CPA",
+      "ts_aliases": [
+        "DAA CPA"
+      ]
+    },
+    "ffbac0e8-f44f-44c5-aa02-73b58677e85b": {
+      "atlas_name": "Happy Soul",
+      "ts_aliases": [
+        "Happy Soul"
+      ]
+    },
+    "d1177d6d-7dcc-46cb-ab0c-5c577929cb84": {
+      "atlas_name": "HSI-Helvetica",
+      "ts_aliases": [
+        "Helvetica"
+      ]
+    },
+    "78df015b-e338-4fea-8123-19f81cb5991e": {
+      "atlas_name": "JMC-Manzelli Consulting",
+      "ts_aliases": [
+        "Manzelli Consulting",
+        "Manzelli"
+      ]
+    },
+    "c6f538d0-98e5-44e7-a7c7-97b9446d980e": {
+      "atlas_name": "KAF-Kacey Fitzpatrick",
+      "ts_aliases": [
+        "Kacey Fitzpatrick",
+        "Kacey"
+      ]
+    },
+    "c3765424-f448-4eb6-95a4-f98ee798868a": {
+      "atlas_name": "MIM-MALMI",
+      "ts_aliases": [
+        "Malmi"
+      ]
+    },
+    "0b1af1ec-9c0e-4b94-98b2-a9ded5080cca": {
+      "atlas_name": "NPC-Pokorny",
+      "ts_aliases": [
+        "Pokorny CPAs",
+        "Pokorny"
+      ]
+    },
+    "76ee25e4-e7da-43e8-8157-5365599e2b72": {
+      "atlas_name": "PAC-Putman Accountancy Corporation",
+      "ts_aliases": [
+        "Putman Accountancy",
+        "Putman"
+      ]
+    },
+    "426527e3-6223-4a8b-8674-b88ce4a494ef": {
+      "atlas_name": "Shane Butler",
+      "ts_aliases": [
+        "Shane Butler",
+        "Portrai Me",
+        "Portrai"
+      ]
+    },
+    "4ee81f62-4d77-4b92-b62a-9936d206c5a4": {
+      "atlas_name": "Sybilline Records",
+      "ts_aliases": [
+        "SYB-Sibylline",
+        "Sibylline",
+        "Sybilline Records",
+        "Sybilline"
+      ]
+    },
+    "35448f90-626d-4269-b36a-ca022a68d3dd": {
+      "atlas_name": "AFS-Financial Synergy",
+      "ts_aliases": [
+        "Financial Synergy",
+        "AFA-Financial Synergy",
+        "AFS-Financial Synergy"
+      ]
+    },
+    "1614f4a2-fddb-44ff-a6af-6200c6161b0f": {
+      "atlas_name": "BOP-Back Office People",
+      "ts_aliases": [
+        "Back Office People"
+      ]
+    },
+    "080c0821-2614-413b-bb93-10537b703cd8": {
+      "atlas_name": "ESS-Sambrano Services",
+      "ts_aliases": [
+        "Sambrano Services",
+        "Sambrano"
+      ]
+    },
+    "ec254ddd-a8c9-46da-a872-6f96c8d526d8": {
+      "atlas_name": "KAL-Katy Advisors",
+      "ts_aliases": [
+        "Katy Advisors"
+      ]
+    },
+    "abf08d21-d761-4066-a0a8-16088488f5e8": {
+      "atlas_name": "NGL-Neve",
+      "ts_aliases": [
+        "Neve"
+      ]
+    },
+    "00e6c078-4d8f-4b1b-9754-0f8c7a45dd70": {
+      "atlas_name": "RSI-Radicle Science",
+      "ts_aliases": [
+        "Radicle Science",
+        "Radicle"
+      ]
+    },
+    "0ccd611c-071f-4802-a95c-eb91b4db9b4b": {
+      "atlas_name": "RTG-RDG Tax Group",
+      "ts_aliases": [
+        "RDG Tax Group",
+        "RDG"
+      ]
+    },
+    "51be6773-6e25-4229-ab0b-9e6dd2bdc3eb": {
+      "atlas_name": "SBR-Stay by Rafa",
+      "ts_aliases": [
+        "Stay by Rafa"
+      ]
+    },
+    "500e487d-8a56-4e74-8704-bfd863ad9e4e": {
+      "atlas_name": "AIS-AIS Solutions",
+      "ts_aliases": [
+        "AIS Solutions",
+        "AIS"
+      ]
+    },
+    "7fe64458-26e2-43ad-9499-0541723c0466": {
+      "atlas_name": "RFI-Financly",
+      "ts_aliases": [
+        "Financly"
+      ]
+    },
+    "5c53a3d6-9433-46a3-9551-15037441b37c": {
+      "atlas_name": "ASC-Custom Books",
+      "ts_aliases": [
+        "ASC Custom Books",
+        "ASC"
+      ]
+    },
+    "78289211-0cf8-4716-a3fa-d16a2fe4b98f": {
+      "atlas_name": "ISC-Inspire CPA",
+      "ts_aliases": [
+        "Inspire Advisors & CPA",
+        "Inspire Advisors",
+        "Inspire",
+        "Inspire Advisors & CPA - Tax",
+        "ISC-Inspire"
+      ]
+    },
+    "8ceafdd3-6c98-461a-9b9b-e2ff8ba24802": {
+      "atlas_name": "NVC-Nisivoccia",
+      "ts_aliases": [
+        "NisiVoccia"
+      ]
+    },
+    "b8c95260-4b1e-44ce-86da-576d8c903d33": {
+      "atlas_name": "PAL-Pereira Azevedo",
+      "ts_aliases": [
+        "Pereira Azevedo",
+        "Pereira",
+        "Azevedo"
+      ]
+    },
+    "438e6eae-eedc-45a6-ab9a-6d0df0042d4b": {
+      "atlas_name": "SCB-Soco",
+      "ts_aliases": [
+        "SoCo",
+        "SoCo Business"
+      ]
+    },
+    "7fc7797b-b013-4ca6-9fda-f378d64107dc": {
+      "atlas_name": "Scott's Law SD",
+      "ts_aliases": [
+        "Scotts Laws",
+        "Scotts"
+      ]
+    },
+    "f888a1e1-92a4-4a84-9cf5-e2b005589a63": {
+      "atlas_name": "EZL-Ez Ledger",
+      "ts_aliases": [
+        "Ez Ledger"
+      ]
+    },
+    "4b4a9c38-f82b-4e01-9425-8d4ade3926bf": {
+      "atlas_name": "LAA-Artesani",
+      "ts_aliases": [
+        "LAA-Artesani Accounting",
+        "LAA-Artesani",
+        "Artesani Accounting",
+        "Artesani"
+      ]
+    },
+    "c1a7ec3d-edce-4e26-8b42-9304ad276247": {
+      "atlas_name": "MNL-Mintage Labs",
+      "ts_aliases": [
+        "Mintage Labs",
+        "Mintage"
+      ]
+    },
+    "e681938e-c511-4249-b9c5-febefebe5ed1": {
+      "atlas_name": "OLB-Ollin Balance",
+      "ts_aliases": [
+        "Ollin Balance",
+        "Ollin"
+      ]
+    },
+    "1b471a72-da4a-4b14-9590-00427475a5f3": {
+      "atlas_name": "OMR-Oh My ROI",
+      "ts_aliases": [
+        "Oh My ROI"
+      ]
+    },
+    "d5ce019e-be55-489f-9114-7d8736ee4bca": {
+      "atlas_name": "TPT-Proper Trust",
+      "ts_aliases": [
+        "Proper Trust"
+      ]
+    },
+    "fb2ac528-94e3-4b52-9011-70e92a941abc": {
+      "atlas_name": "TWJ-Taxes with Jones",
+      "ts_aliases": [
+        "Taxes with Jones"
+      ]
+    },
+    "f843bc7a-d2be-4d0a-8da4-750e9464f7a7": {
+      "atlas_name": "ABS-Accnt Benefits",
+      "ts_aliases": [
+        "ABS",
+        "Accounting Benefit"
+      ]
+    },
+    "050ee89a-a83b-43b7-8e7d-5fa1ed855c7a": {
+      "atlas_name": "JBA-JB Advisory",
+      "ts_aliases": [
+        "JB Advisory"
+      ]
+    },
+    "9c60897d-e19b-4ce3-83f5-3180375adf78": {
+      "atlas_name": "C4F-Core 4",
+      "ts_aliases": [
+        "Core 4"
+      ]
+    },
+    "d5b24ffa-26e6-4f6f-b278-913ce7c479eb": {
+      "atlas_name": "EQC-Equity Champs",
+      "ts_aliases": [
+        "Equity Champions",
+        "Equity Champ"
+      ]
+    },
+    "d715d61a-6eba-4625-8c5e-7d1c38b907e5": {
+      "atlas_name": "FPS-FitProfit Solutions",
+      "ts_aliases": [
+        "FitProfit Solutions",
+        "FitProfit"
+      ]
+    },
+    "c3fe8b95-4ce2-4188-85be-d1c8cf6386dd": {
+      "atlas_name": "TBA-Beacon Advisors",
+      "ts_aliases": [
+        "Beacon Advisors",
+        "Beacon Advisor",
+        "Beacon"
+      ]
+    },
+    "c062263c-98e0-4b88-999b-4bbb0005ee43": {
+      "atlas_name": "TTC-Tim Thompson",
+      "ts_aliases": [
+        "Tim Thompson"
+      ]
+    },
+    "565be072-d872-4920-a5c6-785bbde2ca11": {
+      "atlas_name": "GFA-Go Figure Accounting",
+      "ts_aliases": [
+        "GFA",
+        "Go Figure",
+        "Go Figure Accounting"
+      ]
+    },
+    "9548823c-bb33-4e23-a586-5025c7b780a0": {
+      "atlas_name": "APC-Portnoy CPA",
+      "ts_aliases": [
+        "Portnoy CPA",
+        "Portnoy"
+      ]
+    },
+    "aff5c330-46d1-4525-8ecc-2e0db645b88e": {
+      "atlas_name": "CBM-CBMS",
+      "ts_aliases": [
+        "CBMS",
+        "MyProsperityTree"
+      ]
+    },
+    "696fd499-441d-4714-908a-f81e38c53805": {
+      "atlas_name": "EPA-Empower Accounting",
+      "ts_aliases": [
+        "Empower Accounting",
+        "Empower"
+      ]
+    },
+    "740864d3-7b7d-4643-80a3-ccc5a83b029a": {
+      "atlas_name": "MOC-Modern CPAs",
+      "ts_aliases": [
+        "Modern CPAs",
+        "Modern CPA"
+      ]
+    },
+    "22aa0d76-0767-42b1-98c0-f8511e31a90e": {
+      "atlas_name": "BBJ-Baker Bookkeeps",
+      "ts_aliases": [
+        "Baker Bookkeeps",
+        "Baker"
+      ]
+    },
+    "0c9b9c51-1d8f-43fa-bd5d-0c147f3fb29c": {
+      "atlas_name": "DAA-Debra Angiletti",
+      "ts_aliases": [
+        "Debra Angiletti",
+        "Angiletti",
+        "Debra"
+      ]
+    },
+    "435a0984-a738-4e35-a6f5-52335004283e": {
+      "atlas_name": "HGA-Henderson, Grealis & Assoc PC, CPA Taxsense",
+      "ts_aliases": [
+        "Taxsense"
+      ]
+    },
+    "e688f2ea-c8aa-4f28-87fd-25571cff5645": {
+      "atlas_name": "LAH-LAH CPAs",
+      "ts_aliases": [
+        "LAH"
+      ]
+    },
+    "e687e055-fb51-4e24-814f-0537cf7ec5c8": {
+      "atlas_name": "OHI-Officeheads",
+      "ts_aliases": [
+        "Officeheads",
+        "Officeheads, Inc."
+      ]
+    },
+    "734a388c-c3ca-4cb2-ad9a-b9a065fcf5fa": {
+      "atlas_name": "SDC-Capital Ventures",
+      "ts_aliases": [
+        "SDC Group",
+        "SDC"
+      ]
+    },
+    "f6dfb5b2-692d-4d44-8cce-519701318df5": {
+      "atlas_name": "BFI-Business Fitness",
+      "ts_aliases": [
+        "Business Fitness"
+      ]
+    },
+    "21312b48-f3fb-410c-8e71-a294c5599658": {
+      "atlas_name": "DBT-David Beck",
+      "ts_aliases": [
+        "David Beck"
+      ]
+    },
+    "f773395a-80ba-4b3e-bced-b298b936e547": {
+      "atlas_name": "JBC-Jim Baltimore",
+      "ts_aliases": [
+        "Jim Baltimore"
+      ]
+    },
+    "efcee0f8-5b76-4a72-a519-f8a058dc82b4": {
+      "atlas_name": "MCT-MC Tax Advisors",
+      "ts_aliases": [
+        "MC Tax Advisors",
+        "MC Tax"
+      ]
+    },
+    "882ce36e-2b39-4e69-a3f0-d15853735ed1": {
+      "atlas_name": "WHH-Wiebe",
+      "ts_aliases": [
+        "Wiebe Hinton Hambalek",
+        "Wiebe",
+        "Hinton Hambalek"
+      ]
+    }
+  },
+  "legacy_sheets": {
+    "team_a": {
+      "lead": "Kokila",
+      "sheet_id": "1ImF5ourEmcuszZaT7sQwd6XPSSov1CRAj-IWOl4tSHg",
+      "sheet_id_env": "SHEET_TEAM_A",
+      "eod_gid": "1246554173",
+      "gid_env": "GID_TEAM_A"
+    },
+    "team_b": {
+      "lead": "Buelaangel",
+      "sheet_id": null,
+      "sheet_id_env": "SHEET_TEAM_B",
+      "eod_gid": null,
+      "gid_env": "GID_TEAM_B"
+    },
+    "team_c": {
+      "lead": "Grace",
+      "sheet_id": "1YyC9iLWPP84KAmUPxO7FZG8a414QWud9V8Apq2QjtKg",
+      "sheet_id_env": "SHEET_TEAM_C",
+      "eod_gid": "0",
+      "gid_env": "GID_TEAM_C"
+    },
+    "team_d": {
+      "lead": "Chandralekha",
+      "sheet_id": "1qUjeGSxxg8t7wDO_sy1H1q5XtoyPa7ey4_6XUNJcDeo",
+      "sheet_id_env": "SHEET_TEAM_D",
+      "eod_gid": "73103774",
+      "gid_env": "GID_TEAM_D"
+    },
+    "team_e": {
+      "lead": "Shaalini",
+      "sheet_id": "1L1ehxcPORi08LW_2725UI0Rtz17xqS780WG4erXLQf4",
+      "sheet_id_env": "SHEET_TEAM_E",
+      "eod_gid": null,
+      "gid_env": "GID_TEAM_E"
+    },
+    "team_f": {
+      "lead": "Inbamozhi",
+      "sheet_id": "1KaYjE6vHZJBfrOUBBLZuGExKGOVWWELngDfzXDbv_a4",
+      "sheet_id_env": "SHEET_TEAM_F",
+      "eod_gid": "1280455358",
+      "gid_env": "GID_TEAM_F"
+    },
+    "team_g": {
+      "lead": "Hema",
+      "sheet_id": "1rjOjxuIHESYrqCmc0fQhtK7YSQsF_CsqlqbB0LPh5cQ",
+      "sheet_id_env": "SHEET_TEAM_G",
+      "eod_gid": "132754161",
+      "gid_env": "GID_TEAM_G"
+    },
+    "team_h": {
+      "lead": "Deepali",
+      "sheet_id": "1FPyae90xO8phccxB3DnQUWyF5Gz6qA9bGl4YY_awS94",
+      "sheet_id_env": "SHEET_TEAM_H",
+      "eod_gid": "1490637527",
+      "gid_env": "GID_TEAM_H"
+    },
+    "team_i": {
+      "lead": "Krishna",
+      "sheet_id": "18Ekx8uNL8r9gvKB4hwoOdv-yC05DvqS2a4hwlwltRBI",
+      "sheet_id_env": "SHEET_TEAM_I",
+      "eod_gid": "641800524",
+      "gid_env": "GID_TEAM_I"
+    },
+    "team_j": {
+      "lead": "Logeshwari",
+      "sheet_id": "19hygU7Txm5As_vPVI9xOuMRz7XXsyudxMAtGr3kHVqU",
+      "sheet_id_env": "SHEET_TEAM_J",
+      "eod_gid": "132754161",
+      "gid_env": "GID_TEAM_J"
+    },
+    "team_k": {
+      "lead": "Karthika",
+      "sheet_id": "1zb3sQ7Qgr3G8P3CoyFEbekzNmoB6WjELizXV0l0U7WQ",
+      "sheet_id_env": "SHEET_TEAM_K",
+      "eod_gid": "0",
+      "gid_env": "GID_TEAM_K"
+    },
+    "team_l": {
+      "lead": "Nasreen",
+      "sheet_id": "1XOh8DTk6K6EP2lm0BzylHS--cxiNUsSCB2AXXRVH4p4",
+      "sheet_id_env": "SHEET_TEAM_L",
+      "eod_gid": "1374236313",
+      "gid_env": "GID_TEAM_L"
+    },
+    "team_m": {
+      "lead": "Pavithira",
+      "sheet_id": "1aRDAD4rn6_Aezvf3MNNLTtE6di17Zd5JtUnHvGzMaaY",
+      "sheet_id_env": "SHEET_TEAM_M",
+      "eod_gid": "422051761",
+      "gid_env": "GID_TEAM_M"
+    },
+    "team_n": {
+      "lead": "Vinodhini",
+      "sheet_id": "1J4lTpCDnFaSyasFzK0sRF-4l6mboMu9zi_MCOs5oPDo",
+      "sheet_id_env": "SHEET_TEAM_N",
+      "eod_gid": "476568108",
+      "gid_env": "GID_TEAM_N"
+    },
+    "team_t": {
+      "lead": "Pragathi",
+      "sheet_id": "1C-62S_nZC-S6bMnyl8GYZFoQbYJ8U_qI2TcZmbnxp_g",
+      "sheet_id_env": "SHEET_TEAM_T",
+      "eod_gid": "132754161",
+      "gid_env": "GID_TEAM_T"
+    }
+  },
+  "_readme": "Dashboard-only data Atlas does not carry. See backend/atlas_mapping.py. Keys are Atlas ids (team UUID, assignment_id, client_id), never names. Created by scripts/atlas_bootstrap_overlay.py; safe to hand-edit.",
+  "_generated": {
+    "at": "2026-12-06T12:28:44+00:00",
+    "atlas_generated_at": "2026-12-06T12:13:38.701209Z"
+  }
+}
