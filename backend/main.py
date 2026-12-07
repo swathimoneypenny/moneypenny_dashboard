@@ -11393,6 +11393,7 @@ def atlas_diff_report(days: int = 90, team: str | None = None, refresh: int = 0)
     users = _get_users_cached()
     overlay = atlas_mapping.load_overlay()
     built = atlas_mapping.build(env["feed"], overlay, users)
+    _atlas_fill_hours_from_eod(built, overlay)
     report = _atlas_build_report(built, overlay, users, days, team)
     overview = [{
         "team": t["slug"], "atlas_name": t["atlas_name"], "lead": t["lead"],
@@ -11741,11 +11742,134 @@ def _atlas_prepare(env: dict):
         return None
     overlay = atlas_mapping.load_overlay()
     built = atlas_mapping.build(env["feed"], overlay, users)
+    _atlas_fill_hours_from_eod(built, overlay)
     gate = None
     if want_full and not full["active"]:
         gate = _atlas_cutover_check(built, overlay, users, env)
     _ATLAS_STATE["sig"] = sig
     return built, overlay, gate
+
+
+# ── Estimated hours from the EOD sheet when Atlas has none ─────────
+# User rule 2026-12-07: TLs keep a client's committed hours in its BOD/EOD
+# tab, not in Atlas. When a fixed-price client has no hours in Atlas (and the
+# dashboard had none), read the monthly figure from the EOD tab (see
+# atlas_mapping.eod_monthly_estimate) and flag it for the TL to add in Atlas.
+_ATLAS_EOD_EST_CACHE: dict = {}   # (sheet_id, gid) -> (time, estimate or None)
+_ATLAS_EOD_EST_TTL = 3600
+
+
+def _atlas_eod_estimate(sheet_id: str, gid: str, today) -> tuple[dict | None, bool]:
+    """(estimate or None, whether the tab could be read)."""
+    key = (sheet_id, str(gid))
+    hit = _ATLAS_EOD_EST_CACHE.get(key)
+    if hit and time.time() - hit[0] < _ATLAS_EOD_EST_TTL:
+        return hit[1], True
+    try:
+        text = _fetch_bod_eod_csv(sheet_id, str(gid))
+        est = atlas_mapping.eod_monthly_estimate(list(csv.reader(io.StringIO(text))), today) if text else None
+    except Exception as e:
+        print(f"[atlas-eod-hours] {sheet_id}/{gid}: {type(e).__name__}: {e}")
+        return None, False      # not cached: try again next time
+    if not text:
+        return None, False
+    _ATLAS_EOD_EST_CACHE[key] = (time.time(), est)
+    return est, True
+
+
+def _atlas_eod_tab_candidates(built: dict, overlay: dict, slug: str, entry: dict) -> list[tuple]:
+    """(sheet_id, gid, label) for a client's EOD tab: the Atlas team's own tab,
+    then the tab on its pre-reorg team's sheet, then any team's tab for it."""
+    out = []
+    sheet = built["TEAM_LETTER_MAP"][slug].get("sheetId")
+    g = (built["BOD_EOD_TAB_GIDS"].get(slug) or {}).get(entry["name"])
+    if isinstance(g, dict) and g.get("sheet_id") and g.get("gid"):
+        out.append((g["sheet_id"], str(g["gid"]), f"{slug} tab"))
+    elif g and sheet:
+        out.append((sheet, str(g), f"{slug} tab"))
+    base = _atlas_baseline()
+    aid = (entry.get("atlas") or {}).get("assignment_id")
+    m = ((overlay.get("assignments") or {}).get(aid) or {}).get("matched")
+    code = (entry.get("atlas") or {}).get("code")
+    names = {atlas_mapping.norm(x) for x in
+             [entry["name"], atlas_mapping.strip_code(entry["name"], code), *(entry.get("tsMatch") or [])]}
+    names.discard("")
+    order = ([m["legacy_team"]] if m else []) + [t for t in base["BOD_EOD_TAB_GIDS"]
+                                                 if not m or t != m["legacy_team"]]
+    for t in order:
+        tsheet = (base["TEAM_LETTER_MAP"].get(t) or {}).get("sheetId")
+        for key, gid in (base["BOD_EOD_TAB_GIDS"].get(t) or {}).items():
+            if not tsheet or not isinstance(gid, str):
+                continue
+            k = atlas_mapping.norm(key)
+            if k and (k == atlas_mapping.norm(code or "") or
+                      any(k == n or (min(len(k), len(n)) >= 4 and (k in n or n in k)) for n in names)):
+                cand = (tsheet, gid, f"{t} tab {key!r}")
+                if cand[:2] not in [c[:2] for c in out]:
+                    out.append(cand)
+    return out
+
+
+def _atlas_fill_hours_from_eod(built: dict, overlay: dict) -> None:
+    """Worker thread (fetches sheets). Mutates `built`: fills estHrs for
+    fixed-price clients Atlas has no hours for, and rewrites their issues."""
+    today = _ist_now().date()
+    # client_id -> [(team label, hours)] for assignments that have hours. An
+    # EOD tab is per client, so another team's tab for a client that team
+    # already holds with hours is THAT team's commitment: copying it would
+    # count the same hours twice.
+    held: dict[str, list] = {}
+    for s in built["TEAM_ORDER"]:
+        for c in built["TEAM_CLIENTS"][s]:
+            cid = (c.get("atlas") or {}).get("client_id")
+            if cid and (c.get("estHrs") or 0) > 0:
+                held.setdefault(cid, []).append((s, built["TEAM_LETTER_MAP"][s]["label"], c["estHrs"]))
+    out = []
+    for i in built["issues"]:
+        if i["kind"] != "hours_missing":
+            out.append(i)
+            continue
+        slug = i.get("team")
+        entry = next((c for c in built["TEAM_CLIENTS"].get(slug, [])
+                      if (c.get("atlas") or {}).get("assignment_id") == i.get("assignment_id")), None)
+        others = [h for h in held.get((entry or {}).get("atlas", {}).get("client_id"), []) if h[0] != slug]
+        tried, unreadable, shared, est = [], [], [], None
+        for sheet, gid, label in (_atlas_eod_tab_candidates(built, overlay, slug, entry) if entry else []):
+            if others and not label.startswith(f"{slug} tab"):
+                shared.append(label)
+                continue
+            est, readable = _atlas_eod_estimate(sheet, gid, today)
+            (tried if readable else unreadable).append(label)
+            if est:
+                est = {**est, "tab": label}
+                break
+        team = built["TEAM_LETTER_MAP"].get(slug, {}).get("label", slug)
+        if est:
+            entry["estHrs"] = est["hours"]
+            entry["estHrsSource"] = "eod"
+            entry["estHrsFrom"] = f"{est['month']} month-end Committed Hours, {est['tab']}"
+            out.append({**i, "severity": "warn", "kind": "hours_from_eod", "hours": est["hours"],
+                        "message": f"{entry['name']} on {team}: {est['hours']:g}h/month — est hours "
+                                   f"from EOD, not Atlas ({entry['estHrsFrom']}). TL to add in "
+                                   f"Atlas later."})
+        else:
+            parts = []
+            if others:
+                parts.append("also on " + ", ".join(f"{lab} ({h:g}h in Atlas)" for _, lab, h in others)
+                             + (f"; its EOD tab ({'; '.join(shared)}) is that team's commitment, "
+                                f"so it is not copied here" if shared else "")
+                             + ": TL to enter this team's share in Atlas (0 if it is tax-only)")
+            if tried:
+                parts.append(f"its EOD tab has no complete month of Committed Hours ({'; '.join(tried)})")
+            if unreadable:
+                parts.append(f"EOD tab could not be read ({'; '.join(unreadable)})")
+            why = "; ".join(parts) or "no EOD tab found: TL to create the client's EOD tab"
+            out.append({**i, "eod_tabs_tried": tried, "eod_tabs_unreadable": unreadable,
+                        "also_held_by": [s for s, _, _ in others],
+                        "message": f"{entry['name'] if entry else i.get('assignment_id')} on {team}: "
+                                   f"fixed-price, no estimated hours in Atlas; {why}. Committed "
+                                   f"shows 0h until then."})
+    built["issues"][:] = out
 
 
 def _atlas_cutover_check(built: dict, overlay: dict, users, env: dict) -> dict:
@@ -12099,6 +12223,7 @@ async def atlas_cutover_check():
                     "teams": []}
         overlay = atlas_mapping.load_overlay()
         built = atlas_mapping.build(env["feed"], overlay, users)
+        _atlas_fill_hours_from_eod(built, overlay)
         return _atlas_cutover_check(built, overlay, users, env)
 
     gate = await asyncio.to_thread(run)

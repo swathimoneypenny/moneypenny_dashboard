@@ -111,8 +111,8 @@ def cutover_gate(built: dict, overlay: dict, report: dict | None, *, atlas_sourc
     """May the all-at-once cutover happen now? {ok, blockers, warnings, teams}.
 
     Blockers (user requirements, 2026-12-07): every member has an Atlas email
-    and a Timesheets link, except trainees waiting on HR for an email (warnings); every client has hours (fixed price) and a time
-    zone; no client the dashboard had removed is still assigned in Atlas
+    and a Timesheets link, except trainees waiting on HR for an email (warnings); every client has a time
+    zone (missing hours are warnings: they come from the EOD sheet); no client the dashboard had removed is still assigned in Atlas
     unless confirmed; hours reconcile per team within +/- tolerance in a
     replay, and no more than tolerance of all client hours become
     unattributed. Plus the preconditions the cutover needs to be safe: fresh
@@ -136,10 +136,15 @@ def cutover_gate(built: dict, overlay: dict, report: dict | None, *, atlas_sourc
         if i["severity"] == "error":
             blockers.append(i["message"])
     for kind, label in (("member_no_email", "no Atlas email"),
-                        ("member_not_in_timesheets", "not linked to a Timesheets user"),
-                        ("hours_missing", "fixed-price client without estimated hours")):
+                        ("member_not_in_timesheets", "not linked to a Timesheets user")):
         for i in by_kind.get(kind, []):
             blockers.append(f"[{i.get('team')}] {label}: {i['message']}")
+    # Estimated hours (user rule 2026-12-07): TLs keep them in the EOD sheet,
+    # not Atlas. Read from EOD when Atlas is empty; never a blocker.
+    for i in by_kind.get("hours_from_eod", []):
+        warnings.append(f"[{i.get('team')}] {i['message']}")
+    for i in by_kind.get("hours_missing", []):
+        warnings.append(f"[{i.get('team')}] no estimated hours in Atlas or EOD: {i['message']}")
     for s in built["TEAM_ORDER"]:
         for c in built["TEAM_CLIENTS"][s]:
             if not c.get("tz"):

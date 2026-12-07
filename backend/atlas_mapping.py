@@ -49,6 +49,51 @@ TRAINEE_ROLES = frozenset({"trainee"})
 PENDING_EMAIL_STATUSES = frozenset({"pending_hr_email"})
 
 
+def _eod_date(s: str):
+    from datetime import datetime
+    s = (s or "").strip().replace("-", "/")
+    for f in ("%m/%d/%y", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(s, f).date()
+        except ValueError:
+            pass
+    return None
+
+
+def eod_monthly_estimate(rows: list[list[str]], today) -> dict | None:
+    """Monthly estimated hours from a client's BOD/EOD tab.
+
+    Column B ("Committed Hours" / "Till Date Committed Hours") is a running
+    total that restarts each month, so a month's closing value is that month's
+    commitment; on the sheets checked on 2026-12-07 it equals the configured
+    monthly hours (AIS 560, Financly 320, JB Advisory 320...). Takes the latest
+    complete month among the last three, skipping a month under half the
+    largest (a client that moved or paused mid-month). None when column B is
+    not hours (Team T's tax tabs count returns there) or has no complete month.
+    """
+    if not rows or len(rows[0]) < 2 or "hour" not in (rows[0][1] or "").lower():
+        return None
+    by_month: dict[tuple, float] = {}
+    for row in rows[1:]:
+        if len(row) < 2:
+            continue
+        d = _eod_date(row[0])
+        try:
+            v = float((row[1] or "").replace(",", "").strip())
+        except ValueError:
+            continue
+        if not d or d >= today.replace(day=1) or v <= 0:
+            continue    # current month is incomplete
+        by_month[(d.year, d.month)] = max(by_month.get((d.year, d.month), 0.0), v)
+    first = (today.year * 12 + today.month - 1) - 3       # last three complete months
+    recent = sorted((k, v) for k, v in by_month.items() if k[0] * 12 + k[1] - 1 >= first)
+    if not recent:
+        return None
+    top = max(v for _, v in recent)
+    (y, m), v = next((k, v) for k, v in reversed(recent) if v >= top / 2)
+    return {"hours": round(v, 1), "month": f"{y}-{m:02d}"}
+
+
 def is_pending_hr_email(m: dict, email: str | None) -> bool:
     """No email yet, and either a trainee or explicitly waiting on HR
     (user rule 2026-12-07). The feed has no status field today; `status` or
