@@ -1629,6 +1629,7 @@ ${clients.map((o) => (
   // leaderboard members list), so the header badge can never disagree with the
   // table. Falls back to rosterCount until the leaderboard finishes loading.
   const memberCount  = Array.isArray(leaderboard?.members) ? leaderboard.members.length : rosterCount;
+  const pendingEmail = Array.isArray(data?.pendingEmailMembers) ? data.pendingEmailMembers : [];
   const matchedRows  = data?.matchedRows ?? 0;
   const totalRows    = data?.totalRows ?? 0;
   const fromCache    = !!data?.fromCache;
@@ -1712,6 +1713,20 @@ ${clients.map((o) => (
             {displayLead && (
               <div style={{ fontSize: 13, color: C.sec, marginTop: 2 }}>
                 Lead: {displayLead}{memberCount > 0 ? ` · ${memberCount} ${memberCount === 1 ? "member" : "members"}` : ""}
+              </div>
+            )}
+            {pendingEmail.length > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+                {pendingEmail.map((p) => (
+                  <span
+                    key={p.name}
+                    title="New trainee: counted in the team; can sign in once HR creates their email and the TL adds it in Atlas."
+                    style={{ fontSize: 11, fontWeight: 600, color: "#92400e", background: "#fef3c7",
+                             border: "1px solid #fcd34d", borderRadius: 999, padding: "2px 8px" }}
+                  >
+                    {p.name} · {p.badge || "Trainee - email pending"}
+                  </span>
+                ))}
               </div>
             )}
           </div>

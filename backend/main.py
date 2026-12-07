@@ -6095,6 +6095,8 @@ async def _team_response(
                                    if roster and not staff_in_team(n, roster))[:20],
         "clients":          clients_data,
         "organizations":    [{**c, "org": c["name"]} for c in clients_data],
+        # Atlas trainees with no email yet: on the roster, cannot sign in.
+        "pendingEmailMembers": _atlas_pending_email_members(team_id),
         "summary": {
             # Sum of the clients' fixed PDF commitments — matches the total row
             # of the client table. The staff-capacity target (members × 8h/day)
@@ -11809,6 +11811,17 @@ def _atlas_apply_teams(built: dict, overlay: dict, keep_only: set | None = None)
     st.update({"built": built, "overlay": overlay, "applied": applied, "refused": refused,
                "requested": sorted(requested) if requested else [],
                "last_apply_at": datetime.now().isoformat(timespec="seconds"), "last_error": None})
+
+
+def _atlas_pending_email_members(team_id: str) -> list[dict]:
+    """Trainees on this team (as Atlas has it, once the team is on Atlas)
+    whose email HR has not created yet. Shown with a badge in the team view."""
+    st = _ATLAS_STATE
+    if team_id not in st["applied"] or not st["built"]:
+        return []
+    return [{"name": d["name"], "role": d["role"], "badge": "Trainee - email pending"}
+            for d in st["built"]["MEMBER_DETAILS"].get(team_id, [])
+            if d.get("trainee_email_pending")]
 
 
 def _atlas_after_dynamic_apply() -> None:

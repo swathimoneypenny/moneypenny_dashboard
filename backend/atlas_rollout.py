@@ -74,7 +74,8 @@ def safe_partial_set(built: dict, overlay: dict, current_rosters: dict,
                          + ": switches only with the full cutover")
             if s in errors:
                 r.append("mapping errors")
-            unlinked = [d["name"] for d in details.get(s, []) if not d["timesheet_id"]]
+            unlinked = [d["name"] for d in details.get(s, [])
+                        if not d["timesheet_id"] and not d.get("trainee_email_pending")]
             if unlinked:
                 r.append(f"not linked to Timesheets: {', '.join(unlinked)}")
             a_kw, c_kw = set(atlas_rosters.get(s) or []), set(current_rosters.get(s) or [])
@@ -110,7 +111,7 @@ def cutover_gate(built: dict, overlay: dict, report: dict | None, *, atlas_sourc
     """May the all-at-once cutover happen now? {ok, blockers, warnings, teams}.
 
     Blockers (user requirements, 2026-12-07): every member has an Atlas email
-    and a Timesheets link; every client has hours (fixed price) and a time
+    and a Timesheets link, except trainees waiting on HR for an email (warnings); every client has hours (fixed price) and a time
     zone; no client the dashboard had removed is still assigned in Atlas
     unless confirmed; hours reconcile per team within +/- tolerance in a
     replay, and no more than tolerance of all client hours become
@@ -154,6 +155,8 @@ def cutover_gate(built: dict, overlay: dict, report: dict | None, *, atlas_sourc
                 blockers.append(f"[{s}] Atlas assigns {', '.join(still)}, which the dashboard had removed "
                                 f"from this team. Remove it in Atlas, or set "
                                 f"dropped_hidden_clients_confirmed in the overlay.")
+    for i in by_kind.get("trainee_email_pending", []):
+        warnings.append(f"[{i.get('team')}] TL to follow up with HR: {i['message']}")
     for kind in ("team_no_sheet", "delays_tab_other_sheet", "team_excluded", "no_bod_eod_tab",
                  "member_on_multiple_teams"):
         for i in by_kind.get(kind, []):

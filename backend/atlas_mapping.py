@@ -45,6 +45,18 @@ _FUZZY_STRIP = re.compile(r"[\s\-\.\(\)/,'_&]+")
 
 ADMIN_ROLES = frozenset({"floor_manager"})   # user decision 2026-12-06: dashboard admin
 LEAD_ROLES = frozenset({"team_lead"})
+TRAINEE_ROLES = frozenset({"trainee"})
+PENDING_EMAIL_STATUSES = frozenset({"pending_hr_email"})
+
+
+def is_pending_hr_email(m: dict, email: str | None) -> bool:
+    """No email yet, and either a trainee or explicitly waiting on HR
+    (user rule 2026-12-07). The feed has no status field today; `status` or
+    `email_status` is read if Atlas adds one."""
+    if email:
+        return False
+    status = (m.get("status") or m.get("email_status") or "").strip().lower()
+    return m.get("role") in TRAINEE_ROLES or status in PENDING_EMAIL_STATUSES
 
 SEVERITIES = ("error", "warn", "info")
 
@@ -213,7 +225,18 @@ def build(feed: dict, overlay: dict, ts_users: list[dict] | None = None) -> dict
                 if keyword:
                     historical.append(keyword)
                 continue
-            if ts.available and not user:
+            # New trainees: HR creates their email 1-2 weeks after joining. They
+            # count in the team and their hours count (matched on their Atlas
+            # name) but they cannot sign in; a warning, never a blocker.
+            pending_email = is_pending_hr_email(m, email)
+            if pending_email:
+                issue("warn", "trainee_email_pending",
+                      f"{m.get('name')} ({role or 'member'}) has no email yet (HR pending): counted "
+                      f"in the team, cannot sign in until the TL adds the email in Atlas."
+                      + ("" if user or not ts.available else
+                         f" No Timesheets user found yet; hours logged as {keyword!r} still count."),
+                      team=slug, member_id=m["id"])
+            elif ts.available and not user:
                 issue("warn", "member_not_in_timesheets",
                       f"{m.get('name')} ({email or 'no email'}) could not be linked to a "
                       f"Timesheets user ({how}); their hours will not be counted. "
@@ -223,7 +246,9 @@ def build(feed: dict, overlay: dict, ts_users: list[dict] | None = None) -> dict
                       f"{m.get('name')} linked to Timesheets user {fullname!r} by name "
                       f"(no matching email).", team=slug, member_id=m["id"])
             if not email:
-                out["ACCESS"]["no_email"].append({"team": slug, "name": m.get("name")})
+                out["ACCESS"]["no_email"].append({"team": slug, "name": m.get("name"),
+                                                  "pending_hr_email": pending_email})
+            if not email and not pending_email:
                 issue("warn", "member_no_email",
                       f"{m.get('name')} has no Atlas email, so cannot sign in to the dashboard.",
                       team=slug, member_id=m["id"])
@@ -240,6 +265,7 @@ def build(feed: dict, overlay: dict, ts_users: list[dict] | None = None) -> dict
             details.append({
                 "atlas_member_id": m["id"], "name": m.get("name"), "role": role,
                 "email": email, "is_tl": is_lead, "leave_status": leave,
+                "trainee_email_pending": pending_email,
                 "timesheet_id": str((user or {}).get("USERID") or "") or None,
                 "timesheet_name": fullname or None, "linked_by": how if user else None,
             })
