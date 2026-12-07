@@ -443,6 +443,8 @@ def build_report(*, rows: list[dict], current: Cfg, atlas: Cfg, atlas_cfg: dict,
         "hours": {
             "totals_today": {k: _r(v) for k, v in cur["totals"].items()},
             "totals_atlas": {k: _r(v) for k, v in new["totals"].items()},
+            "lost_hours_total": _r(sum(x["hours_today"] - x["hours_atlas"] for x in lost)),
+            "gained_hours_total": _r(sum(x["hours_atlas"] - x["hours_today"] for x in gained)),
             "customers_losing_hours": lost[:40],
             "customers_gaining_hours": gained[:40],
             "customers_changing_team": moved[:60],

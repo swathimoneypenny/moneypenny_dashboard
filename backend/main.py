@@ -10856,6 +10856,11 @@ def _apply_dynamic_roster(payload: dict) -> dict:
     TEAM_CLIENTS / TEAM_MEMBERS / TEAM_ADMIN_MAP picks the change up without
     touching their ~30 call sites.
     """
+    if _ATLAS_STATE["full"]["active"]:
+        # After the full cutover Atlas is the roster source. The pre-cutover
+        # backup is what a rollback restores; the next sync after that
+        # refreshes it from Timesheets.
+        return {"applied": False, "reason": "Atlas full cutover is active"}
     rosters = payload.get("TEAM_ROSTERS") or {}
     if not rosters:
         return {"applied": False, "reason": "empty roster payload"}
@@ -11001,6 +11006,7 @@ async def _atlas_poll_loop() -> None:
             prepared = await asyncio.to_thread(_atlas_prepare, env)
             if prepared:
                 _atlas_commit(prepared, env)
+            await _atlas_maybe_reconcile()
         except Exception as e:
             print(f"[atlas-sync] tick failed: {type(e).__name__}: {e}")
         await asyncio.sleep(30)
@@ -11314,22 +11320,28 @@ _ATLAS_DIFF_CACHE: dict = {"key": None, "at": None, "data": None}
 _ATLAS_DIFF_TTL = 300
 
 
+def _atlas_cfg_from_tables(name: str, tabs: dict, *, multi: bool = False):
+    return atlas_diff.Cfg(
+        name,
+        rosters={t: list(r) for t, r in tabs["TEAM_ROSTERS"].items()},
+        clients=dict(tabs["TEAM_CLIENTS"]),    # dict order = find_team_for_client tie order
+        labels=tabs["TEAM_LETTER_MAP"],
+        hidden=tabs["TEAM_HIDDEN_CLIENTS"], overrides=tabs["TEAM_CLIENT_OVERRIDES"],
+        shared_blocks=tabs["SHARED_CLIENT_TEAM_BLOCKS"],
+        multi_team_by_client=multi,
+    )
+
+
 def _atlas_diff_cfgs(built: dict):
-    """(current, atlas) replay configs. `current` reads the live globals
-    without copying the client entries, so nothing live is mutated."""
+    """(current, atlas) replay configs. `current` is the pre-Atlas config:
+    the live globals, with any team switched to Atlas read from its backup.
+    Client entries are not copied, so nothing live is mutated."""
     atlas_diff.configure(
         norm=_normalize_for_match, reverse_match=_reverse_match,
         kw_matches_name=_kw_matches_name, is_internal_code=is_internal_code,
         is_inactive_client=is_inactive_client, resolve_shared_client=resolve_shared_client,
     )
-    current = atlas_diff.Cfg(
-        "current",
-        rosters={t: list(r) for t, r in TEAM_ROSTERS.items()},
-        clients=dict(TEAM_CLIENTS),            # dict order = find_team_for_client tie order
-        labels=TEAM_LETTER_MAP,
-        hidden=TEAM_HIDDEN_CLIENTS, overrides=TEAM_CLIENT_OVERRIDES,
-        shared_blocks=SHARED_CLIENT_TEAM_BLOCKS,
-    )
+    current = _atlas_cfg_from_tables("current", _atlas_baseline())
     atlas = atlas_diff.Cfg(
         "atlas",
         rosters=built["TEAM_ROSTERS"],
@@ -11340,6 +11352,19 @@ def _atlas_diff_cfgs(built: dict):
         multi_team_by_client=True,
     )
     return current, atlas
+
+
+def _atlas_build_report(built: dict, overlay: dict, users, days: int, team: str | None = None) -> dict:
+    current, atlas = _atlas_diff_cfgs(built)
+    end = datetime.now()
+    start = end - timedelta(days=days)
+    rows = get_cached_rows(start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"))
+    return atlas_diff.build_report(
+        rows=rows, current=current, atlas=atlas, atlas_cfg=built, overlay=overlay,
+        user_access=access_control.USER_ACCESS, days=days, team_filter=team,
+        timesheets_emails=({(u.get("EMAILADDRESS") or "").strip().lower() for u in users}
+                           if users else None),
+    )
 
 
 @app.get("/api/atlas/diff")
@@ -11366,16 +11391,7 @@ def atlas_diff_report(days: int = 90, team: str | None = None, refresh: int = 0)
     users = _get_users_cached()
     overlay = atlas_mapping.load_overlay()
     built = atlas_mapping.build(env["feed"], overlay, users)
-    current, atlas = _atlas_diff_cfgs(built)
-    end = now
-    start = end - timedelta(days=days)
-    rows = get_cached_rows(start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"))
-    report = atlas_diff.build_report(
-        rows=rows, current=current, atlas=atlas, atlas_cfg=built, overlay=overlay,
-        user_access=access_control.USER_ACCESS, days=days, team_filter=team,
-        timesheets_emails=({(u.get("EMAILADDRESS") or "").strip().lower() for u in users}
-                           if users else None),
-    )
+    report = _atlas_build_report(built, overlay, users, days, team)
     overview = [{
         "team": t["slug"], "atlas_name": t["atlas_name"], "lead": t["lead"],
         "today": (f"{t['today']['label']} ({t['today']['team']})" if t["today"] else "new team"),
@@ -11403,7 +11419,15 @@ def atlas_diff_report(days: int = 90, team: str | None = None, refresh: int = 0)
 #   to Atlas, if atlas_rollout.safe_partial_set allows each one alone. Team
 #   tables are changed in place for that team only; the previous values are
 #   kept so removing it from ATLAS_TEAMS (or turning the flag off) restores it.
-#   ATLAS_TEAMS=all (the reorganised teams, all at once) is a separate step.
+# ATLAS_INTEGRATION_ENABLED=1 with ATLAS_TEAMS=all  the full cutover: every
+#   Atlas team at once, once the pre-cutover gate passes (see
+#   atlas_rollout.cutover_gate and GET /api/atlas/cutover). All team tables
+#   are backed up and replaced in one step on the event-loop thread, so no
+#   request ever sees a mix of old and new teams. Rollback restores every
+#   table at once: POST /api/atlas/cutover/rollback (instant; held across
+#   restarts until POST /api/atlas/cutover/resume), or set ATLAS_TEAMS to
+#   anything else / turn the flag off. ~2 min after the cutover the hours are
+#   reconciled per team (±5%) and the result is sent to Slack.
 # ATLAS_ACCESS_SYNC_ENABLED=1  takes the login whitelist from Atlas (see
 #   atlas_rollout.effective_access and access_control's synced layer).
 # Built in a worker thread; tables are changed on the event-loop thread, as
@@ -11418,7 +11442,53 @@ _ATLAS_STATE: dict = {
     "requested": None, "backup": {}, "last_apply_at": None, "last_error": None,
     "access": {"missing_since": {}, "accept_once": False, "last_sync_at": None,
                "pending": [], "refused": None, "recent": []},
+    # full cutover (ATLAS_TEAMS=all)
+    "full": {"active": False, "since": None, "backup": None, "gate": None, "gate_at": None,
+             "gate_logged": None, "reconcile": None, "reconcile_due": None,
+             "reconcile_running": False, "last_rollback": None},
 }
+
+_ATLAS_CUTOVER_TOLERANCE = 0.05
+_ATLAS_CUTOVER_REPLAY_DAYS = 30
+_ATLAS_RECONCILE_DELAY = 120
+
+
+def _atlas_hold_path() -> str:
+    # backend/logs/ is gitignored
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs", "atlas_cutover_hold.json")
+
+
+def _atlas_hold() -> dict | None:
+    """Set by POST /api/atlas/cutover/rollback; survives restarts so a
+    rolled-back cutover does not come straight back on the next deploy."""
+    try:
+        with open(_atlas_hold_path(), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _atlas_set_hold(hold: dict | None) -> None:
+    p = _atlas_hold_path()
+    if hold is None:
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+        return
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(hold, f)
+
+
+def _atlas_full_requested() -> bool:
+    """ATLAS_TEAMS=all, spelled out (unset is not enough for the full switch)."""
+    return (atlas_client.is_enabled()
+            and os.getenv("ATLAS_TEAMS", "").strip().lower() == "all")
+
+
+def _atlas_full_wanted() -> bool:
+    return _atlas_full_requested() and not _atlas_hold()
 
 
 def _atlas_access_sync_enabled() -> bool:
@@ -11441,6 +11511,113 @@ def _atlas_tables() -> dict:
 
 _ATLAS_DYNAMIC_KEYS = ("TEAM_ROSTERS", "TEAM_ROSTERS_HISTORICAL", "TEAM_MEMBERS",
                        "TEAM_EXPECTED_COUNTS", "TEAM_ADMIN_MAP", "TEAM_CLIENTS")
+
+
+def _atlas_full_tables() -> dict:
+    """Every team-keyed table the full cutover replaces (TEAM_ORDER is a list)."""
+    return {**_atlas_tables(), "TEAM_LETTER_MAP": TEAM_LETTER_MAP,
+            "SHARED_CLIENT_TEAM_BLOCKS": SHARED_CLIENT_TEAM_BLOCKS,
+            "TEAM_DEPT_MAP": TEAM_DEPT_MAP, "TEAM_ORDER": TEAM_ORDER}
+
+
+def _atlas_full_snapshot() -> dict:
+    return {k: _copy.deepcopy(v) for k, v in _atlas_full_tables().items()}
+
+
+def _atlas_full_write(values: dict) -> bool:
+    """Replace the contents of every table with `values` (same objects, so
+    every reader sees the change). Synchronous: no request runs in between.
+    True if anything changed."""
+    changed = False
+    for name, table in _atlas_full_tables().items():
+        new = values[name]
+        if table == new:
+            continue
+        changed = True
+        if isinstance(table, list):
+            table[:] = _copy.deepcopy(new)
+        else:
+            table.clear()
+            table.update(_copy.deepcopy(new))
+    return changed
+
+
+def _atlas_full_values(built: dict, before: dict) -> dict:
+    """Every team table as Atlas has it. `before` (the pre-cutover snapshot)
+    supplies the two lookups an unlinked lead would otherwise blank."""
+    order = list(built["TEAM_ORDER"])
+
+    def per_team(table, keep_empty=True):
+        return {s: built[table][s] for s in order
+                if s in built[table] and (keep_empty or built[table][s])}
+
+    letters = {}
+    admin = {}
+    for s in order:
+        tl = built["TEAM_LETTER_MAP"][s]
+        legacy = tl.get("legacyTeam")
+        prev = before["TEAM_LETTER_MAP"].get(legacy) or {}
+        letters[s] = {"label": tl["label"],
+                      # a Timesheets lookup key: keep the old team's value if
+                      # Atlas's lead is not linked to a Timesheets user
+                      "leadName": tl["leadName"] or prev.get("leadName") or "",
+                      "atlasLeadName": tl["atlasLeadName"], "sheetId": tl["sheetId"],
+                      "gid": tl["gid"], "atlasTeamId": tl.get("atlasTeamId"),
+                      "legacyTeam": legacy}
+        a = built["TEAM_ADMIN_MAP"].get(s) or (before["TEAM_ADMIN_MAP"].get(legacy) if legacy else None)
+        if a:
+            admin[s] = a
+    shared = {n: set() for n in before["SHARED_CLIENT_TEAM_BLOCKS"]}
+    for n, teams in built["SHARED_CLIENT_TEAM_BLOCKS"].items():
+        shared[n] = {t for t in teams if t in letters}
+    return {
+        "TEAM_ROSTERS": per_team("TEAM_ROSTERS"),
+        "TEAM_ROSTERS_HISTORICAL": per_team("TEAM_ROSTERS_HISTORICAL"),
+        "TEAM_MEMBERS": per_team("TEAM_MEMBERS"),
+        "TEAM_EXPECTED_COUNTS": per_team("TEAM_EXPECTED_COUNTS"),
+        "TEAM_ADMIN_MAP": admin,
+        "TEAM_CLIENTS": per_team("TEAM_CLIENTS"),
+        "BOD_EOD_TAB_GIDS": per_team("BOD_EOD_TAB_GIDS"),
+        "DELAYS_TAB_GIDS": per_team("DELAYS_TAB_GIDS"),
+        "WEEKLY_CHECKLIST_GIDS": {s: v for s, v in per_team("WEEKLY_CHECKLIST_GIDS").items()
+                                  if v is not None},
+        "TEAM_HIDDEN_CLIENTS": per_team("TEAM_HIDDEN_CLIENTS", keep_empty=False),
+        "TEAM_CLIENT_OVERRIDES": per_team("TEAM_CLIENT_OVERRIDES", keep_empty=False),
+        "TEAM_STATUS": per_team("TEAM_STATUS", keep_empty=False),
+        "TEAM_MEETINGS": per_team("TEAM_MEETINGS", keep_empty=False),
+        "TEAM_LETTER_MAP": letters,
+        "SHARED_CLIENT_TEAM_BLOCKS": shared,
+        "TEAM_DEPT_MAP": {s: letters[s]["label"] for s in order},
+        "TEAM_ORDER": order,
+    }
+
+
+def _atlas_baseline() -> dict:
+    """The pre-Atlas config as a set of tables: the full-cutover backup, or
+    the live tables with partially switched teams read from their backups.
+    Shallow: entries are shared with the live tables; do not mutate."""
+    full = _ATLAS_STATE["full"]
+    if full["active"] and full["backup"]:
+        return full["backup"]
+    tabs = {k: (list(v) if isinstance(v, list) else dict(v)) for k, v in _atlas_full_tables().items()}
+    tabs["SHARED_CLIENT_TEAM_BLOCKS"] = {n: set(t) for n, t in SHARED_CLIENT_TEAM_BLOCKS.items()}
+    for s, b in _ATLAS_STATE["backup"].items():
+        for name in _atlas_tables():
+            v = b.get(name, _ATLAS_KEEP)
+            if v is _ATLAS_ABSENT:
+                tabs[name].pop(s, None)
+            elif v is not _ATLAS_KEEP:
+                tabs[name][s] = v
+        letter = b.get("_LETTER", _ATLAS_KEEP)
+        if letter is _ATLAS_ABSENT:
+            tabs["TEAM_LETTER_MAP"].pop(s, None)
+        elif letter is not _ATLAS_KEEP:
+            tabs["TEAM_LETTER_MAP"][s] = letter
+        for n, teams in tabs["SHARED_CLIENT_TEAM_BLOCKS"].items():
+            teams.discard(s)
+        for n in b.get("_SHARED") or ():
+            tabs["SHARED_CLIENT_TEAM_BLOCKS"].setdefault(n, set()).add(s)
+    return tabs
 
 
 def _atlas_values_for(built: dict, s: str) -> dict:
@@ -11472,9 +11649,15 @@ def _atlas_values_for(built: dict, s: str) -> dict:
     }
 
 
+def _atlas_dc(v):
+    """deepcopy, except the sentinels: a copy of _ATLAS_ABSENT is a new object
+    that no longer means "absent", and would be written into the table."""
+    return v if v is _ATLAS_ABSENT or v is _ATLAS_KEEP else _copy.deepcopy(v)
+
+
 def _atlas_current_values(s: str) -> dict:
-    out = {name: _copy.deepcopy(t.get(s, _ATLAS_ABSENT)) for name, t in _atlas_tables().items()}
-    out["_LETTER"] = _copy.deepcopy(TEAM_LETTER_MAP.get(s, _ATLAS_ABSENT))
+    out = {name: _atlas_dc(t.get(s, _ATLAS_ABSENT)) for name, t in _atlas_tables().items()}
+    out["_LETTER"] = _atlas_dc(TEAM_LETTER_MAP.get(s, _ATLAS_ABSENT))
     out["_SHARED"] = {n for n, teams in SHARED_CLIENT_TEAM_BLOCKS.items() if s in teams}
     return out
 
@@ -11529,9 +11712,13 @@ def _atlas_invalidate() -> None:
 
 def _atlas_prepare(env: dict):
     """Worker thread: build the Atlas config when its inputs changed.
-    Returns (built, overlay) to apply, or None for "nothing to do"."""
+    Returns (built, overlay, gate) to apply, or None for "nothing to do".
+    gate is the pre-cutover check, run only while a full cutover is wanted
+    and not yet active."""
     enabled, sync = atlas_client.is_enabled(), _atlas_access_sync_enabled()
-    if not (enabled or sync or _ATLAS_STATE["applied"] or access_control.synced_active()):
+    full = _ATLAS_STATE["full"]
+    if not (enabled or sync or _ATLAS_STATE["applied"] or full["active"]
+            or access_control.synced_active()):
         return None
     if not env.get("feed"):
         return None
@@ -11540,8 +11727,9 @@ def _atlas_prepare(env: dict):
     except OSError:
         mtime = None
     teams = atlas_client.enabled_teams()
+    want_full = _atlas_full_wanted()
     sig = (env["fetched_at"], mtime, USERS_CACHE.get("at"), enabled, sync,
-           tuple(sorted(teams)) if teams else teams)
+           tuple(sorted(teams)) if teams else teams, want_full, full["active"])
     if sig == _ATLAS_STATE["sig"]:
         return None
     users = _get_users_cached()
@@ -11551,18 +11739,47 @@ def _atlas_prepare(env: dict):
         return None
     overlay = atlas_mapping.load_overlay()
     built = atlas_mapping.build(env["feed"], overlay, users)
+    gate = None
+    if want_full and not full["active"]:
+        gate = _atlas_cutover_check(built, overlay, users, env)
     _ATLAS_STATE["sig"] = sig
-    return built, overlay
+    return built, overlay, gate
 
 
-def _atlas_apply_teams(built: dict, overlay: dict) -> None:
+def _atlas_cutover_check(built: dict, overlay: dict, users, env: dict) -> dict:
+    """The pre-cutover gate, with a replay of the last 30 days of hours under
+    today's config vs Atlas's. Blocking I/O: call from a worker thread."""
+    try:
+        report = _atlas_build_report(built, overlay, users, _ATLAS_CUTOVER_REPLAY_DAYS)
+    except Exception as e:
+        print(f"[atlas-cutover] hours replay failed: {type(e).__name__}: {e}")
+        report = None
+    gate = atlas_rollout.cutover_gate(
+        built, overlay, report, atlas_source=env.get("source"),
+        atlas_age_seconds=env.get("age_seconds"), access_sync_on=_atlas_access_sync_enabled(),
+        tolerance=_ATLAS_CUTOVER_TOLERANCE)
+    gate["checked_at"] = datetime.now().isoformat(timespec="seconds")
+    gate["atlas_fetched_at"] = env.get("fetched_at")
+    gate["replay_days"] = _ATLAS_CUTOVER_REPLAY_DAYS
+    return gate
+
+
+def _atlas_apply_teams(built: dict, overlay: dict, keep_only: set | None = None) -> None:
+    """Partial rollout. keep_only: re-apply just these teams (the pilot stays
+    on while a requested full cutover waits for its gate)."""
     st = _ATLAS_STATE
     enabled = atlas_client.is_enabled()
     requested = atlas_client.enabled_teams() if enabled else set()
     pre_refused = {}
-    if enabled and requested is None:
-        pre_refused = {"all": ["ATLAS_TEAMS is unset or 'all': the all-at-once cutover of the "
-                               "reorganised teams is a separate step. Set ATLAS_TEAMS=team_d,..."]}
+    if keep_only is not None:
+        requested = set(keep_only)
+    elif enabled and requested is None:
+        hold = _atlas_hold() if _atlas_full_requested() else None
+        pre_refused = {"all": [
+            f"full cutover rolled back at {hold.get('at')} ({hold.get('reason')}); "
+            f"POST /api/atlas/cutover/resume to allow it again" if hold else
+            "ATLAS_TEAMS is unset: set ATLAS_TEAMS=all for the full cutover, "
+            "or ATLAS_TEAMS=team_d,... for single teams"]}
         requested = set()
     # Judge safety against TODAY's config, i.e. the pre-Atlas values of teams
     # that are already switched.
@@ -11598,11 +11815,11 @@ def _atlas_after_dynamic_apply() -> None:
     """The Timesheets roster sync just rewrote every roster. Keep its fresh
     values as the switched teams' fallback, then put the Atlas values back."""
     st = _ATLAS_STATE
-    if not st["applied"] or not st["built"]:
+    if st["full"]["active"] or not st["applied"] or not st["built"]:
         return
     for s in st["applied"]:
         for k in _ATLAS_DYNAMIC_KEYS:
-            st["backup"][s][k] = _copy.deepcopy(_atlas_tables()[k].get(s, _ATLAS_ABSENT))
+            st["backup"][s][k] = _atlas_dc(_atlas_tables()[k].get(s, _ATLAS_ABSENT))
         _atlas_write(s, _atlas_values_for(st["built"], s))
 
 
@@ -11663,11 +11880,256 @@ def _atlas_sync_access(built: dict, env: dict) -> None:
               f"missing at the next fetch: {res['deferred']}")
 
 
+def _atlas_alert(kind: str, text: str) -> None:
+    atlas_client._alert(kind, text, atlas_client._now(), cooldown=1)
+
+
+def _atlas_apply_full(built: dict, overlay: dict, gate: dict | None) -> None:
+    """Full cutover (ATLAS_TEAMS=all). Event-loop thread, no awaits: the
+    switch from every old table to every Atlas table is one step."""
+    st, full = _ATLAS_STATE, _ATLAS_STATE["full"]
+    now = datetime.now()
+    if not full["active"]:
+        if gate is not None:
+            full["gate"], full["gate_at"] = gate, gate["checked_at"]
+        gate = full["gate"]
+        if not gate or not gate["ok"]:
+            blockers = (gate or {}).get("blockers") or ["gate not run yet"]
+            if full["gate_logged"] != blockers:
+                full["gate_logged"] = blockers
+                print(f"[atlas-cutover] BLOCKED — {len(blockers)} blocker(s); "
+                      f"see GET /api/atlas/cutover")
+                for b in blockers:
+                    print(f"    - {b}")
+            # The pilot teams stay on Atlas while the cutover waits.
+            _atlas_apply_teams(built, overlay, keep_only=set(st["applied"]))
+            st["last_error"] = f"full cutover blocked: {len(blockers)} blocker(s)"
+            return
+        # Partially switched teams go back first, so the backup is the
+        # complete pre-Atlas config.
+        for s in list(st["applied"]):
+            _atlas_write(s, st["backup"].pop(s))
+        st["applied"] = []
+        backup = _atlas_full_snapshot()
+        _atlas_full_write(_atlas_full_values(built, backup))
+        full.update({"active": True, "since": now.isoformat(timespec="seconds"), "backup": backup,
+                     "reconcile": None, "gate_logged": None,
+                     "reconcile_due": (now + timedelta(seconds=_ATLAS_RECONCILE_DELAY)).isoformat(
+                         timespec="seconds")})
+        _atlas_invalidate()
+        msg = (f"Atlas full cutover DONE: {len(TEAM_ORDER)} teams "
+               f"({', '.join(TEAM_LETTER_MAP[s]['label'] for s in TEAM_ORDER)}), "
+               f"{sum(len(r) for r in TEAM_ROSTERS.values())} members, "
+               f"{sum(len(c) for c in TEAM_CLIENTS.values())} clients. "
+               f"Hours reconcile in ~{_ATLAS_RECONCILE_DELAY // 60} min.")
+        print(f"[atlas-cutover] {msg}")
+        _atlas_alert("cutover_done", f":rocket: MoneyPenny Dashboard: {msg}")
+    else:
+        # Already on Atlas: later Atlas changes flow straight through.
+        if _atlas_full_write(_atlas_full_values(built, full["backup"])):
+            _atlas_invalidate()
+            print("[atlas-cutover] Atlas changed — team tables updated")
+    st.update({"built": built, "overlay": overlay, "applied": list(TEAM_ORDER), "refused": {},
+               "requested": ["all"], "last_apply_at": now.isoformat(timespec="seconds"),
+               "last_error": None})
+
+
+def _atlas_full_rollback(reason: str) -> bool:
+    """Every table back to its pre-cutover value, at once. Event-loop thread."""
+    st, full = _ATLAS_STATE, _ATLAS_STATE["full"]
+    if not full["active"]:
+        return False
+    _atlas_full_write(full["backup"])
+    full.update({"active": False, "backup": None, "reconcile_due": None,
+                 "last_rollback": {"at": datetime.now().isoformat(timespec="seconds"),
+                                   "reason": reason}})
+    st["applied"] = []
+    st["sig"] = None
+    _atlas_invalidate()
+    # Recompute the Timesheets roster under the restored team map.
+    try:
+        dynamic_roster.clear_roster_cache()
+    except Exception:
+        pass
+    msg = f"Atlas full cutover ROLLED BACK ({reason}): {len(TEAM_ORDER)} teams on the previous config."
+    print(f"[atlas-cutover] {msg}")
+    _atlas_alert("cutover_rollback", f":rewind: MoneyPenny Dashboard: {msg}")
+    return True
+
+
 def _atlas_commit(prepared, env: dict) -> None:
     """Event-loop thread: apply a prepared build to the live tables."""
-    built, overlay = prepared
-    _atlas_apply_teams(built, overlay)
+    built, overlay, gate = prepared
+    if _atlas_full_wanted():
+        _atlas_apply_full(built, overlay, gate)
+    else:
+        if _ATLAS_STATE["full"]["active"]:
+            _atlas_full_rollback("ATLAS_TEAMS is no longer 'all'" if atlas_client.is_enabled()
+                                 else "ATLAS_INTEGRATION_ENABLED turned off")
+        _atlas_apply_teams(built, overlay)
     _atlas_sync_access(built, env)
+
+
+def _atlas_reconcile_now() -> dict:
+    """Post-cutover check: replay the last 30 days of hours under the backup
+    (pre-cutover) tables and under the LIVE tables, per team, ±5%.
+    Worker thread; reads only."""
+    full, st = _ATLAS_STATE["full"], _ATLAS_STATE
+    if not full["active"]:
+        return {"ok": None, "error": "full cutover is not active"}
+    atlas_diff.configure(
+        norm=_normalize_for_match, reverse_match=_reverse_match,
+        kw_matches_name=_kw_matches_name, is_internal_code=is_internal_code,
+        is_inactive_client=is_inactive_client, resolve_shared_client=resolve_shared_client,
+    )
+    before = _atlas_cfg_from_tables("before", full["backup"])
+    live = {k: (list(v) if isinstance(v, list) else dict(v)) for k, v in _atlas_full_tables().items()}
+    live["SHARED_CLIENT_TEAM_BLOCKS"] = {n: set(t) for n, t in live["SHARED_CLIENT_TEAM_BLOCKS"].items()}
+    after = _atlas_cfg_from_tables("live", live, multi=True)
+    end = datetime.now()
+    start = end - timedelta(days=_ATLAS_CUTOVER_REPLAY_DAYS)
+    rows = get_cached_rows(start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"))
+    built = dict(st["built"])
+    built["TEAM_ORDER"] = list(live["TEAM_ORDER"])
+    report = atlas_diff.build_report(
+        rows=rows, current=before, atlas=after, atlas_cfg=built, overlay=st["overlay"],
+        user_access=access_control.USER_ACCESS, days=_ATLAS_CUTOVER_REPLAY_DAYS)
+    rec = atlas_rollout.reconcile_hours(report, tolerance=_ATLAS_CUTOVER_TOLERANCE)
+    predicted = {t["team"]: t for t in (full["gate"] or {}).get("teams") or []}
+    for t in rec["teams"]:
+        p = predicted.get(t["team"])
+        t["predicted_by_gate"] = p["hours_after"] if p else None
+    rec.update({"checked_at": end.isoformat(timespec="seconds"),
+                "replay_days": _ATLAS_CUTOVER_REPLAY_DAYS,
+                "totals_before": report["hours"]["totals_today"],
+                "totals_after": report["hours"]["totals_atlas"]})
+    return rec
+
+
+def _atlas_reconcile_report(rec: dict) -> None:
+    """Event-loop thread: store, log and send the post-cutover check."""
+    full = _ATLAS_STATE["full"]
+    full["reconcile"] = rec
+    if rec.get("ok") is None:
+        return
+    lines = [f"{'ok ' if t['ok'] else 'BAD'} {t['atlas_name']}: {t['hours_before']}h -> "
+             f"{t['hours_after']}h ({t['delta_pct']:+.1f}%)" for t in rec["teams"]]
+    head = ("hours reconcile for every team (±5%)" if rec["ok"]
+            else f"hours do NOT reconcile: {len(rec['problems'])} problem(s)")
+    print(f"[atlas-cutover] post-cutover check: {head}")
+    for line in lines + rec["problems"]:
+        print(f"    {line}")
+    auto = os.getenv("ATLAS_CUTOVER_AUTO_ROLLBACK", "").strip().lower() in ("1", "true", "yes")
+    tail = ""
+    if not rec["ok"]:
+        tail = ("\nRolling back automatically (ATLAS_CUTOVER_AUTO_ROLLBACK)." if auto else
+                "\nTo undo: POST /api/atlas/cutover/rollback")
+    _atlas_alert("cutover_reconcile",
+                 f"{':white_check_mark:' if rec['ok'] else ':x:'} MoneyPenny Dashboard Atlas cutover: "
+                 f"{head} (last {rec['replay_days']} days)\n" + "\n".join(lines[:20])
+                 + ("\n" + "\n".join(rec["problems"][:10]) if rec["problems"] else "") + tail)
+    if not rec["ok"] and auto:
+        _atlas_full_rollback("post-cutover hours did not reconcile")
+        _atlas_set_hold({"at": datetime.now().isoformat(timespec="seconds"),
+                         "reason": "post-cutover hours did not reconcile (automatic)"})
+
+
+async def _atlas_maybe_reconcile() -> None:
+    full = _ATLAS_STATE["full"]
+    due = full["reconcile_due"]
+    if (not full["active"] or full["reconcile"] or full["reconcile_running"] or not due
+            or datetime.now().isoformat(timespec="seconds") < due):
+        return
+    full["reconcile_running"] = True
+    try:
+        rec = await asyncio.to_thread(_atlas_reconcile_now)
+        if full["active"]:
+            _atlas_reconcile_report(rec)
+    except Exception as e:
+        print(f"[atlas-cutover] post-cutover check failed: {type(e).__name__}: {e}")
+        full["reconcile"] = {"ok": None, "error": f"{type(e).__name__}: {e}"}
+    finally:
+        full["reconcile_running"] = False
+
+
+@app.get("/api/atlas/cutover")
+def atlas_cutover_status():
+    """Full cutover: whether it is wanted / active / held, the last gate
+    result (blockers, per-team hours replay) and the post-cutover check."""
+    full = _ATLAS_STATE["full"]
+    return {
+        "requested": _atlas_full_requested(),
+        "held_after_rollback": _atlas_hold(),
+        "active": full["active"],
+        "since": full["since"],
+        "teams": list(TEAM_ORDER) if full["active"] else None,
+        "gate": full["gate"],
+        "post_cutover_check": full["reconcile"],
+        "post_cutover_check_due": full["reconcile_due"],
+        "last_rollback": full["last_rollback"],
+        "access_sync_enabled": _atlas_access_sync_enabled(),
+    }
+
+
+@app.post("/api/atlas/cutover/check")
+async def atlas_cutover_check():
+    """Run the pre-cutover gate now (dry run; changes nothing). Works with the
+    integration off, so blockers can be cleared before the switch."""
+    env = atlas_client.peek()
+    if not env["feed"]:
+        return JSONResponse({"error": "no_atlas_data"}, status_code=503)
+
+    def run():
+        users = _get_users_cached()
+        if not users:
+            return {"ok": False, "blockers": ["Timesheets user list unavailable"], "warnings": [],
+                    "teams": []}
+        overlay = atlas_mapping.load_overlay()
+        built = atlas_mapping.build(env["feed"], overlay, users)
+        return _atlas_cutover_check(built, overlay, users, env)
+
+    gate = await asyncio.to_thread(run)
+    if not _ATLAS_STATE["full"]["active"]:
+        _ATLAS_STATE["full"]["gate"] = gate
+        _ATLAS_STATE["full"]["gate_at"] = gate.get("checked_at")
+    return gate
+
+
+@app.post("/api/atlas/cutover/reconcile")
+async def atlas_cutover_reconcile():
+    """Run the post-cutover hours check now."""
+    if not _ATLAS_STATE["full"]["active"]:
+        return JSONResponse({"error": "full cutover is not active"}, status_code=409)
+    rec = await asyncio.to_thread(_atlas_reconcile_now)
+    _ATLAS_STATE["full"]["reconcile"] = rec
+    return rec
+
+
+@app.post("/api/atlas/cutover/rollback")
+def atlas_cutover_rollback(req: dict = None):
+    """Undo the full cutover: every team table back to its pre-cutover value
+    in one step, logins re-synced to the old teams. Stays rolled back, across
+    restarts, until POST /api/atlas/cutover/resume."""
+    reason = ((req or {}).get("reason") or "admin rollback")[:200]
+    _atlas_set_hold({"at": datetime.now().isoformat(timespec="seconds"), "reason": reason})
+    done = _atlas_full_rollback(reason)
+    st = _ATLAS_STATE
+    if done and st["built"]:
+        _atlas_sync_access(st["built"], atlas_client.peek())
+    return {"ok": True, "rolled_back": done, "held": True,
+            "teams": list(TEAM_ORDER),
+            "message": ("Rolled back." if done else "The full cutover was not active; it is now held.")
+                       + " POST /api/atlas/cutover/resume to allow it again."}
+
+
+@app.post("/api/atlas/cutover/resume")
+def atlas_cutover_resume():
+    """Clear the rollback hold. With ATLAS_TEAMS=all the cutover happens again
+    on the next poll (~30 s), if the gate passes."""
+    _atlas_set_hold(None)
+    _ATLAS_STATE["sig"] = None
+    _ATLAS_STATE["full"]["gate"] = None
+    return {"ok": True, "full_cutover_requested": _atlas_full_requested()}
 
 
 @app.get("/api/atlas/rollout")

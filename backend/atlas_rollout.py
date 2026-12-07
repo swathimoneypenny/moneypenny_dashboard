@@ -104,6 +104,104 @@ def safe_partial_set(built: dict, overlay: dict, current_rosters: dict,
     return [s for s in built["TEAM_ORDER"] if s in cand], refused
 
 
+def cutover_gate(built: dict, overlay: dict, report: dict | None, *, atlas_source: str | None,
+                 atlas_age_seconds: int | None, access_sync_on: bool,
+                 tolerance: float = 0.05, min_hours: float = 2.0) -> dict:
+    """May the all-at-once cutover happen now? {ok, blockers, warnings, teams}.
+
+    Blockers (user requirements, 2026-12-07): every member has an Atlas email
+    and a Timesheets link; every client has hours (fixed price) and a time
+    zone; no client the dashboard had removed is still assigned in Atlas
+    unless confirmed; hours reconcile per team within +/- tolerance in a
+    replay, and no more than tolerance of all client hours become
+    unattributed. Plus the preconditions the cutover needs to be safe: fresh
+    Atlas data, Timesheets users, and the whitelist syncing from Atlas.
+    """
+    blockers, warnings = [], []
+    by_kind: dict[str, list] = {}
+    for i in built["issues"]:
+        by_kind.setdefault(i["kind"], []).append(i)
+
+    if atlas_source not in ("live", "stale_cache"):
+        blockers.append("no Atlas data")
+    elif atlas_age_seconds is not None and atlas_age_seconds > 1800:
+        blockers.append(f"Atlas data is {atlas_age_seconds // 60} min old; wait for a fresh poll")
+    if not access_sync_on:
+        blockers.append("ATLAS_ACCESS_SYNC_ENABLED is off: after the cutover the static whitelist "
+                        "would send people to pre-reorg team ids")
+    if by_kind.get("timesheets_unavailable"):
+        blockers.append("Timesheets user list unavailable")
+    for i in built["issues"]:
+        if i["severity"] == "error":
+            blockers.append(i["message"])
+    for kind, label in (("member_no_email", "no Atlas email"),
+                        ("member_not_in_timesheets", "not linked to a Timesheets user"),
+                        ("hours_missing", "fixed-price client without estimated hours")):
+        for i in by_kind.get(kind, []):
+            blockers.append(f"[{i.get('team')}] {label}: {i['message']}")
+    for s in built["TEAM_ORDER"]:
+        for c in built["TEAM_CLIENTS"][s]:
+            if not c.get("tz"):
+                blockers.append(f"[{s}] {c['name']}: no time zone in Atlas or the dashboard")
+    names_by_team = {s: {c["name"] for c in built["TEAM_CLIENTS"][s]} for s in built["TEAM_ORDER"]}
+    for t in (overlay.get("teams") or {}).values():
+        s = t.get("slug")
+        if s not in names_by_team or t.get("dropped_hidden_clients_confirmed"):
+            continue
+        for h in t.get("dropped_hidden_clients") or []:
+            still = [n for n in names_by_team[s] if h.lower() in n.lower()]
+            if still:
+                blockers.append(f"[{s}] Atlas assigns {', '.join(still)}, which the dashboard had removed "
+                                f"from this team. Remove it in Atlas, or set "
+                                f"dropped_hidden_clients_confirmed in the overlay.")
+    for kind in ("team_no_sheet", "delays_tab_other_sheet", "team_excluded", "no_bod_eod_tab",
+                 "member_on_multiple_teams"):
+        for i in by_kind.get(kind, []):
+            warnings.append(f"[{i.get('team')}] {i['message']}")
+
+    teams = []
+    if report is None:
+        blockers.append("hours replay not run")
+    else:
+        rec = reconcile_hours(report, tolerance=tolerance, min_hours=min_hours)
+        teams = rec["teams"]
+        blockers += rec["problems"]
+        warnings += rec["warnings"]
+    return {"ok": not blockers, "blockers": blockers, "warnings": warnings, "teams": teams}
+
+
+def reconcile_hours(report: dict, *, tolerance: float = 0.05, min_hours: float = 2.0) -> dict:
+    """Per Atlas team: client hours under the old config (same customers)
+    vs the new one, from an atlas_diff report. A team passes within
+    +/- tolerance, or when the difference is at most min_hours (a 1-hour
+    change on a 4-hour team is not a reorg problem). Also fails when more
+    than tolerance of all client hours would be credited to no team.
+    {ok, teams, problems, warnings}."""
+    teams, problems, warnings = [], [], []
+    for t in report["teams"]:
+        before = t["replay"]["client_hours_today_same_customers"]
+        after = t["replay"]["client_hours_atlas"]
+        delta = after - before
+        pct = delta / max(before, after, 1.0)
+        ok = abs(pct) <= tolerance or abs(delta) <= min_hours
+        teams.append({"team": t["slug"], "atlas_name": t["atlas_name"], "hours_before": before,
+                      "hours_after": after, "delta_pct": round(pct * 100, 1), "ok": ok})
+        if not ok:
+            problems.append(f"[{t['slug']}] hours do not reconcile: {before}h before vs {after}h "
+                            f"after ({pct * 100:+.1f}%, limit ±{tolerance * 100:.0f}%)")
+    total = report["hours"]["totals_today"].get("client", 0.0)
+    lost = report["hours"]["lost_hours_total"]
+    if total and lost / total > tolerance:
+        top = ", ".join(f"{x['customer']} ({x['hours_today'] - x['hours_atlas']:.0f}h)"
+                        for x in report["hours"]["customers_losing_hours"][:5])
+        problems.append(f"{lost}h of {total:.0f}h client hours would be credited to no "
+                        f"team ({lost / total * 100:.1f}%): {top}")
+    elif lost > min_hours:
+        warnings.append(f"{lost}h of client hours would be credited to no team "
+                        f"(see customers_losing_hours in /api/atlas/diff)")
+    return {"ok": not problems, "teams": teams, "problems": problems, "warnings": warnings}
+
+
 def effective_access(built: dict, static_access: dict, applied: set) -> tuple[dict, list[dict]]:
     """(whitelist entries for team members and floor managers, pending people).
     Static admins are not included; access_control merges them on lookup."""
