@@ -11484,6 +11484,74 @@ def _atlas_set_hold(hold: dict | None) -> None:
         json.dump(hold, f)
 
 
+# ── Admin acceptance of known gate blockers ─────────────────────────
+# POST /api/atlas/cutover/accept {"teams": [...], "reason": "..."}: the
+# blockers the gate shows NOW for those teams stop blocking (pre-cutover
+# gate and post-cutover hours check, so ATLAS_CUTOVER_AUTO_ROLLBACK does not
+# undo it either). A blocker is matched with its numbers blanked out, so an
+# accepted hours mismatch stays accepted as the % drifts; any new blocker
+# still blocks. Preconditions the switch needs to be safe are never
+# acceptable. Stored in backend/logs/ (gitignored), survives restarts.
+_ATLAS_UNACCEPTABLE = ("no Atlas data", "Atlas data is ", "ATLAS_ACCESS_SYNC_ENABLED is off",
+                       "Timesheets user list unavailable", "hours replay not run")
+
+
+def _atlas_accept_path() -> str:
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs", "atlas_cutover_accept.json")
+
+
+def _atlas_accepted() -> dict | None:
+    try:
+        with open(_atlas_accept_path(), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _atlas_set_accepted(acc: dict | None) -> None:
+    p = _atlas_accept_path()
+    if acc is None:
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+        return
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(acc, f, indent=1)
+
+
+def _atlas_blocker_key(b: str) -> str:
+    return re.sub(r"[-+±]?\d+(?:\.\d+)?", "#", b)
+
+
+def _atlas_blocker_team(b: str) -> str | None:
+    m = re.match(r"\[(team_[a-z]+)\]", b)
+    return m.group(1) if m else None
+
+
+def _atlas_acceptable(b: str) -> bool:
+    return _atlas_blocker_team(b) is not None and not any(b.startswith(p) for p in _ATLAS_UNACCEPTABLE)
+
+
+def _atlas_apply_acceptance(result: dict, key: str = "blockers") -> dict:
+    """Move admin-accepted entries of result[key] to accepted_blockers and
+    recompute ok."""
+    acc = _atlas_accepted()
+    if not acc or not result or key not in result:
+        return result
+    keys = set(acc.get("keys") or [])
+    remaining, accepted = [], []
+    for b in result[key]:
+        (accepted if _atlas_acceptable(b) and _atlas_blocker_key(b) in keys else remaining).append(b)
+    result[key] = remaining
+    result["accepted_blockers"] = accepted
+    result["accepted_by_admin"] = {"at": acc.get("at"), "reason": acc.get("reason"),
+                                   "teams": acc.get("teams")}
+    result["ok"] = not remaining
+    return result
+
+
 def _atlas_full_requested() -> bool:
     """ATLAS_TEAMS=all, spelled out (unset is not enough for the full switch)."""
     return (atlas_client.is_enabled()
@@ -11872,9 +11940,12 @@ def _atlas_fill_hours_from_eod(built: dict, overlay: dict) -> None:
     built["issues"][:] = out
 
 
-def _atlas_cutover_check(built: dict, overlay: dict, users, env: dict) -> dict:
+def _atlas_cutover_check(built: dict, overlay: dict, users, env: dict, *,
+                         apply_accept: bool = True) -> dict:
     """The pre-cutover gate, with a replay of the last 30 days of hours under
-    today's config vs Atlas's. Blocking I/O: call from a worker thread."""
+    today's config vs Atlas's. Admin-accepted blockers are moved to
+    accepted_blockers unless apply_accept is False. Blocking I/O: call from
+    a worker thread."""
     try:
         report = _atlas_build_report(built, overlay, users, _ATLAS_CUTOVER_REPLAY_DAYS)
     except Exception as e:
@@ -11887,7 +11958,7 @@ def _atlas_cutover_check(built: dict, overlay: dict, users, env: dict) -> dict:
     gate["checked_at"] = datetime.now().isoformat(timespec="seconds")
     gate["atlas_fetched_at"] = env.get("fetched_at")
     gate["replay_days"] = _ATLAS_CUTOVER_REPLAY_DAYS
-    return gate
+    return _atlas_apply_acceptance(gate) if apply_accept else gate
 
 
 def _atlas_apply_teams(built: dict, overlay: dict, keep_only: set | None = None) -> None:
@@ -12140,7 +12211,7 @@ def _atlas_reconcile_now() -> dict:
                 "replay_days": _ATLAS_CUTOVER_REPLAY_DAYS,
                 "totals_before": report["hours"]["totals_today"],
                 "totals_after": report["hours"]["totals_atlas"]})
-    return rec
+    return _atlas_apply_acceptance(rec, "problems")
 
 
 def _atlas_reconcile_report(rec: dict) -> None:
@@ -12215,22 +12286,80 @@ async def atlas_cutover_check():
     env = atlas_client.peek()
     if not env["feed"]:
         return JSONResponse({"error": "no_atlas_data"}, status_code=503)
-
-    def run():
-        users = _get_users_cached()
-        if not users:
-            return {"ok": False, "blockers": ["Timesheets user list unavailable"], "warnings": [],
-                    "teams": []}
-        overlay = atlas_mapping.load_overlay()
-        built = atlas_mapping.build(env["feed"], overlay, users)
-        _atlas_fill_hours_from_eod(built, overlay)
-        return _atlas_cutover_check(built, overlay, users, env)
-
-    gate = await asyncio.to_thread(run)
+    gate = await asyncio.to_thread(_atlas_gate_now, env)
     if not _ATLAS_STATE["full"]["active"]:
         _ATLAS_STATE["full"]["gate"] = gate
         _ATLAS_STATE["full"]["gate_at"] = gate.get("checked_at")
     return gate
+
+
+def _atlas_gate_now(env: dict, apply_accept: bool = True) -> dict:
+    """Worker thread: build from the cached feed and run the gate."""
+    users = _get_users_cached()
+    if not users:
+        return {"ok": False, "blockers": ["Timesheets user list unavailable"], "warnings": [],
+                "teams": []}
+    overlay = atlas_mapping.load_overlay()
+    built = atlas_mapping.build(env["feed"], overlay, users)
+    _atlas_fill_hours_from_eod(built, overlay)
+    return _atlas_cutover_check(built, overlay, users, env, apply_accept=apply_accept)
+
+
+@app.post("/api/atlas/cutover/accept")
+async def atlas_cutover_accept(req: dict = None):
+    """Admin override: accept the blockers the gate shows NOW for the given
+    teams, so the full cutover goes ahead with them (next poll, ~30 s).
+    Body: {"teams": ["team_k", ...], "reason": "..."}; {"clear": true}
+    withdraws it. Never accepts: no/stale Atlas data, no Timesheets users,
+    access sync off, or blockers not tied to a team."""
+    req = req or {}
+    if req.get("clear"):
+        _atlas_set_accepted(None)
+        _ATLAS_STATE["sig"] = None
+        print("[atlas-cutover] admin acceptance withdrawn")
+        return {"ok": True, "cleared": True}
+    teams = [str(t).strip().lower() for t in (req.get("teams") or []) if str(t).strip()]
+    reason = str(req.get("reason") or "").strip()[:300]
+    if not teams or not reason:
+        return JSONResponse({"error": 'give "teams" (e.g. ["team_k"]) and a "reason"'},
+                            status_code=400)
+    env = atlas_client.peek()
+    if not env["feed"]:
+        return JSONResponse({"error": "no_atlas_data"}, status_code=503)
+    slugs = {t.get("slug") for t in (atlas_mapping.load_overlay().get("teams") or {}).values()}
+    unknown = [t for t in teams if t not in slugs]
+    if unknown:
+        return JSONResponse({"error": f"unknown team(s): {unknown}"}, status_code=400)
+    raw = await asyncio.to_thread(_atlas_gate_now, env, False)
+    take = [b for b in raw["blockers"] if _atlas_acceptable(b) and _atlas_blocker_team(b) in teams]
+    acc = {"at": datetime.now().isoformat(timespec="seconds"), "reason": reason, "teams": teams,
+           "blockers": take, "keys": sorted({_atlas_blocker_key(b) for b in take})}
+    _atlas_set_accepted(acc if take else None)
+    gate = _atlas_apply_acceptance(dict(raw, blockers=list(raw["blockers"])))
+    if not _ATLAS_STATE["full"]["active"]:
+        _ATLAS_STATE["full"]["gate"] = gate
+        _ATLAS_STATE["full"]["gate_at"] = gate.get("checked_at")
+    _ATLAS_STATE["sig"] = None
+    print(f"[atlas-cutover] admin accepted {len(take)} blocker(s) for {teams}: {reason}")
+    for b in take:
+        print(f"    - {b}")
+    if take:
+        _atlas_alert("cutover_accept",
+                     f":warning: MoneyPenny Dashboard: admin accepted {len(take)} Atlas cutover "
+                     f"blocker(s) ({reason}):\n" + "\n".join(take[:20]))
+    still = gate["blockers"]
+    return {
+        "ok": True,
+        "accepted": take,
+        "still_blocking": still,
+        "cutover_will_run": not still and _atlas_full_wanted() and not _ATLAS_STATE["full"]["active"],
+        "full_cutover_requested": _atlas_full_requested(),
+        "held_after_rollback": _atlas_hold(),
+        "message": ("Accepted. With ATLAS_TEAMS=all the cutover runs on the next poll (~30 s); "
+                    "GET /api/atlas/cutover to watch." if not still else
+                    f"{len(still)} blocker(s) remain and cannot be accepted for these teams: "
+                    f"fix them or add their team."),
+    }
 
 
 @app.post("/api/atlas/cutover/reconcile")
