@@ -310,7 +310,7 @@ def build_report(*, rows: list[dict], current: Cfg, atlas: Cfg, atlas_cfg: dict,
             row = {"atlas_name": c["name"], "est_hrs": c["estHrs"], "tz": c["tz"],
                    "billing": c.get("billing", "fixed")}
             if c.get("estHrsSource") == "eod":
-                row["est_hrs_source"] = ("est hours from EOD, not Atlas — TL to add in Atlas later "
+                row["est_hrs_source"] = ("est hours from EOD sheet, not Atlas — TL can add in Atlas later for consistency "
                                          f"({c.get('estHrsFrom')})")
             if not m:
                 row["status"] = "new (not on the dashboard today)"

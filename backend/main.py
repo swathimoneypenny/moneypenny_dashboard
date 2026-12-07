@@ -11850,8 +11850,8 @@ def _atlas_fill_hours_from_eod(built: dict, overlay: dict) -> None:
             entry["estHrsFrom"] = f"{est['month']} month-end Committed Hours, {est['tab']}"
             out.append({**i, "severity": "warn", "kind": "hours_from_eod", "hours": est["hours"],
                         "message": f"{entry['name']} on {team}: {est['hours']:g}h/month — est hours "
-                                   f"from EOD, not Atlas ({entry['estHrsFrom']}). TL to add in "
-                                   f"Atlas later."})
+                                   f"from EOD sheet, not Atlas ({entry['estHrsFrom']}). TL can add "
+                                   f"in Atlas later for consistency."})
         else:
             parts = []
             if others:

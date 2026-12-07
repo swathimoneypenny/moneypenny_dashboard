@@ -111,8 +111,9 @@ def cutover_gate(built: dict, overlay: dict, report: dict | None, *, atlas_sourc
     """May the all-at-once cutover happen now? {ok, blockers, warnings, teams}.
 
     Blockers (user requirements, 2026-12-07): every member has an Atlas email
-    and a Timesheets link, except trainees waiting on HR for an email (warnings); every client has a time
-    zone (missing hours are warnings: they come from the EOD sheet); no client the dashboard had removed is still assigned in Atlas
+    and a Timesheets link, except trainees waiting on HR for an email (warnings).
+    Missing hours and time zones are warnings (hours come from the EOD sheet,
+    time zones from the dashboard); no client the dashboard had removed is still assigned in Atlas
     unless confirmed; hours reconcile per team within +/- tolerance in a
     replay, and no more than tolerance of all client hours become
     unattributed. Plus the preconditions the cutover needs to be safe: fresh
@@ -145,10 +146,16 @@ def cutover_gate(built: dict, overlay: dict, report: dict | None, *, atlas_sourc
         warnings.append(f"[{i.get('team')}] {i['message']}")
     for i in by_kind.get("hours_missing", []):
         warnings.append(f"[{i.get('team')}] no estimated hours in Atlas or EOD: {i['message']}")
+    # Time zone (user rule 2026-12-07): Atlas empty -> the dashboard's value
+    # (atlas_mapping does that, flagged tz_missing_in_atlas); both empty -> a
+    # warning, never a blocker.
     for s in built["TEAM_ORDER"]:
         for c in built["TEAM_CLIENTS"][s]:
             if not c.get("tz"):
-                blockers.append(f"[{s}] {c['name']}: no time zone in Atlas or the dashboard")
+                warnings.append(f"[{s}] {c['name']}: no time zone in Atlas or the dashboard; "
+                                f"meeting times show without a zone until the TL adds it in Atlas")
+    for i in by_kind.get("tz_missing_in_atlas", []):
+        warnings.append(f"[{i.get('team')}] {i['message']}")
     names_by_team = {s: {c["name"] for c in built["TEAM_CLIENTS"][s]} for s in built["TEAM_ORDER"]}
     for t in (overlay.get("teams") or {}).values():
         s = t.get("slug")
