@@ -4,6 +4,7 @@ import {
   Tooltip, ResponsiveContainer, Legend, Cell, ReferenceLine, LabelList,
 } from "recharts";
 import { authFetch, C } from "../config";
+import { clickedDatum } from "../chartClick";
 
 // Per-client BOD vs EOD comparison dashboard. Data source: backend
 // /api/team/{id}/bod-eod endpoint, which ships per-client daily entries
@@ -236,6 +237,15 @@ export default function BodEodReview({ teamId, sourceUrl }) {
     );
   }
 
+  // Rows for the committed-vs-booked line chart (also used to resolve a
+  // chart click by index — Recharts 3 has no activePayload).
+  const dailyChartRows = filteredEntries.map((e) => ({
+    ...e,
+    variance_cumulative:
+      (Number(e.booked_hours)    || 0) -
+      (Number(e.committed_hours) || 0),
+  }));
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {/* Top filter bar — Client + Period + Custom date range. Internal to
@@ -388,15 +398,10 @@ export default function BodEodReview({ teamId, sourceUrl }) {
           </div>
           <ResponsiveContainer width="100%" height={300}>
             <LineChart
-              data={filteredEntries.map((e) => ({
-                ...e,
-                variance_cumulative:
-                  (Number(e.booked_hours)    || 0) -
-                  (Number(e.committed_hours) || 0),
-              }))}
+              data={dailyChartRows}
               margin={{ top: 12, right: 20, left: 10, bottom: 24 }}
               onClick={(e) => {
-                const p = e?.activePayload?.[0]?.payload;
+                const p = clickedDatum(e, dailyChartRows);
                 if (p) openDayModal(p, setModal);
               }}
               style={{ cursor: "pointer" }}
@@ -1471,7 +1476,7 @@ function CategorySection({ bodEntry, eodEntry, activeCategory, setActiveCategory
               data={chartRows}
               margin={{ top: 12, right: 16, left: 0, bottom: 60 }}
               onClick={(e) => {
-                const p = e?.activePayload?.[0]?.payload;
+                const p = clickedDatum(e, chartRows);
                 if (p) openCategoryModal(p, eodEntry, setModal);
               }}
             >

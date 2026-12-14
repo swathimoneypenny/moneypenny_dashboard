@@ -18,6 +18,7 @@ import {
   Cell,
   LabelList,
 } from "recharts";
+import { clickedDatum } from "../chartClick";
 
 const API = API_BASE;
 
@@ -926,7 +927,7 @@ function ProjectsBreakdownChart({ projects, clientName, loading }) {
             onClick={(e) => {
               // Chart-level fallback — fires when the click lands anywhere
               // along the column's x-band, even outside the colored bar.
-              const p = e?.activePayload?.[0]?.payload;
+              const p = clickedDatum(e, shown);
               if (p) setSelected(p);
             }}
             style={{ cursor: "pointer" }}
@@ -1295,13 +1296,13 @@ ${Object.entries(staffObj).map(([name, v]) => {
   // nearest x-value, so any click anywhere in the chart area resolves.
   const handleBarChartClick = useCallback((chartData) => {
     console.log("[delay-chart] click event activePayload:", chartData?.activePayload);
-    const p = chartData?.activePayload?.[0]?.payload;
+    const p = clickedDatum(chartData, agingChart);
     console.log("[delay-chart] day data:", p);
     if (p) {
       console.log("[delay-chart] setSelectedDay called with:", p);
       setSelectedDay(p);
     }
-  }, []);
+  }, [agingChart]);
 
   // Bar-level click as a fallback. Recharts 3.x sometimes drops the
   // BarChart.onClick activePayload on stacked-bar clicks.
@@ -1709,11 +1710,7 @@ ${Object.entries(staffObj).map(([name, v]) => {
                 <LineChart
                   data={trendChart}
                   onClick={(e) => {
-                    // Recharts 3 no longer puts activePayload on the chart
-                    // click event; fall back to the hovered index.
-                    const idx = Number(e?.activeTooltipIndex ?? e?.activeIndex);
-                    const p = e?.activePayload?.[0]?.payload?._point
-                      ?? (Number.isInteger(idx) ? trendChart[idx]?._point : undefined);
+                    const p = clickedDatum(e, trendChart)?._point;
                     if (p) setMonthModal({ open: true, point: p });
                   }}
                   style={{ cursor: "pointer" }}

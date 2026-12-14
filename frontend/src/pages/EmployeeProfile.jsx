@@ -15,6 +15,7 @@ import {
   Cell,
   LabelList,
 } from "recharts";
+import { clickedDatum } from "../chartClick";
 
 const PERIODS = [
   { key: "today",   label: "Today" },
@@ -545,7 +546,7 @@ function BillableVsNonBillableCard({ data, loading, onBarClick }) {
             // Using the chart-level handler is more reliable than per-Bar
             // onClick (which only fires on the colored segment, not the
             // background of the category column).
-            const p = e?.activePayload?.[0]?.payload;
+            const p = clickedDatum(e, chartData);
             if (!p || !onBarClick) return;
             onBarClick(p.type);
           }}
@@ -681,7 +682,7 @@ function CategoryBarSection({ title, total, color, breakdown, onBarClick }) {
           layout="vertical"
           margin={{ top: 4, right: 60, bottom: 4, left: 4 }}
           onClick={(e) => {
-            const p = e?.activePayload?.[0]?.payload;
+            const p = clickedDatum(e, data);
             if (p && onBarClick) onBarClick(p.category);
           }}
           style={{ cursor: onBarClick ? "pointer" : "default" }}
@@ -896,7 +897,7 @@ function BillableBreakdownChart({ data, loading, onBarClick }) {
           layout="vertical"
           margin={{ top: 4, right: 60, bottom: 4, left: 4 }}
           onClick={(e) => {
-            const p = e?.activePayload?.[0]?.payload;
+            const p = clickedDatum(e, breakdown);
             if (p && onBarClick) onBarClick(p.client);
           }}
           style={{ cursor: "pointer" }}

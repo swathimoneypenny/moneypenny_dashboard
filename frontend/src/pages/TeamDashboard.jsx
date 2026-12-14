@@ -22,6 +22,7 @@ import {
   Cell,
   LabelList,
 } from "recharts";
+import { clickedDatum, clickedDataKey } from "../chartClick";
 
 const API = API_BASE;
 
@@ -841,9 +842,11 @@ function BillableNonBillableByClient({ clients, periodLabel, loading, onBarClick
             onClick={(e) => {
               // Chart-level fallback — fires when the click misses the
               // colored segment but still lands inside a column.
-              const hit = e?.activePayload?.[0];
-              if (hit?.payload?._client && onBarClick) {
-                onBarClick(hit.payload._client, hit.dataKey);
+              const row = clickedDatum(e, chartData);
+              if (row?._client && onBarClick) {
+                // A click beside the bars carries no series; default to Billable
+                // (clicks on a segment go through the per-Bar handlers).
+                onBarClick(row._client, clickedDataKey(e) === "Non-Billable" ? "Non-Billable" : "Billable");
               }
             }}
             style={{ cursor: "pointer" }}
@@ -1599,13 +1602,13 @@ ${clients.map((o) => (
   // the chart area resolves to the right day.
   const handleBarChartClick = useCallback((chartData) => {
     console.log("[delay-chart] click event activePayload:", chartData?.activePayload);
-    const p = chartData?.activePayload?.[0]?.payload;
+    const p = clickedDatum(chartData, agingChart);
     console.log("[delay-chart] day data:", p);
     if (p) {
       console.log("[delay-chart] setSelectedDay called with:", p);
       setSelectedDay(p);
     }
-  }, []);
+  }, [agingChart]);
 
   // Bar-level click as a fallback. Recharts 3.x sometimes drops the
   // BarChart.onClick activePayload on stacked-bar clicks, so we also wire
@@ -2083,7 +2086,7 @@ ${clients.map((o) => (
                     // when the cursor hits inside the plot area. We keep it
                     // as a fallback for clicks adjacent to the bar, but the
                     // per-Bar onClick below is the primary trigger.
-                    const p = e?.activePayload?.[0]?.payload;
+                    const p = clickedDatum(e, hoursByOrg);
                     if (p && p._org) setOrgModal({ open: true, org: p._org });
                   }}
                   style={{ cursor: "pointer" }}
