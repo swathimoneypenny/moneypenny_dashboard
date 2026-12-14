@@ -9870,7 +9870,35 @@ def _portal_display_name(entry: dict, firm: str | None) -> str:
     return firm or re.sub(r"^[A-Z0-9]{2,6}\s*-\s*", "", entry.get("name") or "")
 
 
-def _portal_clean_client_data(data: dict, code: str, firm: str | None, entry: dict) -> dict:
+def _portal_lead_names() -> set[str]:
+    """Normalized full names of every team lead (for the client's staff table)."""
+    try:
+        return {_normalize_name(t.get("leadFullName") or "") for t in discover_teams()} - {""}
+    except Exception as e:
+        print(f"[portal] lead lookup failed: {type(e).__name__}: {e}")
+        return set()
+
+
+def _portal_staff(data: dict, lead_names: set[str]) -> list[dict]:
+    """Who worked on this client in the period: name, role, billable and
+    non-billable hours. Approved for clients 2026-12-14. Deliberately NOT
+    included: committed hours, gap/utilisation (performance metrics), the
+    per-person notes, or any breakdown of a person's non-billable time."""
+    out = []
+    for st in data.get("staff") or []:
+        name = (st.get("staff") or "").strip()
+        bill, non = float(st.get("billable") or 0), float(st.get("nonBillable") or 0)
+        if not name or bill + non <= 0:
+            continue
+        out.append({"name": name,
+                    "role": "Team Lead" if _normalize_name(name) in lead_names else "Preparer",
+                    "billable": round(bill, 2), "nonBillable": round(non, 2),
+                    "total": round(bill + non, 2)})
+    return sorted(out, key=lambda x: -x["total"])
+
+
+def _portal_clean_client_data(data: dict, code: str, firm: str | None, entry: dict,
+                              lead_names: set[str] | None = None) -> dict:
     s = _pick(data.get("summary"), _PORTAL_SUMMARY_KEYS)
     bill, non = float(s.get("totalBillable") or 0), float(s.get("totalNonBillable") or 0)
     projects = []
@@ -9899,6 +9927,7 @@ def _portal_clean_client_data(data: dict, code: str, firm: str | None, entry: di
         "hasEodSheet": bool(data.get("hasEodSheet")),
         "delaysAgeSummary": _pick(data.get("delaysAgeSummary"), _PORTAL_AGE_KEYS),
         "delaysByDay": by_day,
+        "staff": _portal_staff(data, lead_names or set()),
         "error": data.get("error"),
     }
 
@@ -9924,7 +9953,8 @@ async def portal_data(request: Request, period: str = "monthly", as_: str | None
         data = await _client_data(name, period)
     else:
         return JSONResponse({"error": "bad_period"}, status_code=400)
-    out = _portal_clean_client_data(data or {}, code, firm, entry)
+    leads = await asyncio.to_thread(_portal_lead_names)
+    out = _portal_clean_client_data(data or {}, code, firm, entry, leads)
     # The commitment is a monthly figure, so the progress chart always shows
     # the current month whatever period the tiles use.
     month = data if period == "monthly" else await _client_data(name, "monthly")

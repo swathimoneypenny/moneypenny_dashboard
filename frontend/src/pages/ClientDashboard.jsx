@@ -320,6 +320,74 @@ function KpiCard({ label, value, color, suffix = "h", sublabel, onClick, decimal
   );
 }
 
+// Client portal: who worked on the account — name, role, hours and the
+// billable / non-billable split. No committed hours, gap or utilisation
+// (performance metrics) and no notes; the server doesn't send them.
+function PortalTeamTable({ staff, periodLabel, loading }) {
+  const rows = staff ?? [];
+  const sum = (k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
+  const th = (h, a) => (
+    <th key={h} style={{ textAlign: a, padding: "8px 10px", fontSize: 11, color: C.muted, textTransform: "uppercase", letterSpacing: 0.5, borderBottom: `1px solid ${C.border}`, whiteSpace: "nowrap" }}>{h}</th>
+  );
+  const num = { padding: "10px", textAlign: "right", fontFamily: "'DM Mono', monospace", whiteSpace: "nowrap" };
+  return (
+    <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 16, gap: 8, flexWrap: "wrap" }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: C.sec }}>👥 Your MoneyPenny Team {rows.length ? `(${rows.length})` : ""}</div>
+        <div style={{ fontSize: 10, color: C.muted, fontStyle: "italic" }}>Hours on your account · {periodLabel}</div>
+      </div>
+      {loading ? (
+        <div style={{ height: 160 }} className="kpi-skeleton" />
+      ) : rows.length === 0 ? (
+        <div style={{ color: C.muted, fontSize: 13, fontStyle: "italic" }}>No hours logged on your account in this period.</div>
+      ) : (
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <thead>
+            <tr>{th("Name", "left")}{th("Role", "left")}{th("Hours", "right")}{th("Billable", "right")}{th("Non-Billable", "right")}{th("Split", "left")}</tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const pct = r.total > 0 ? (r.billable / r.total) * 100 : 0;
+              return (
+                <tr key={r.name} style={{ borderTop: `1px solid ${C.border}` }}>
+                  <td style={{ padding: 10, color: C.pri, fontWeight: 600 }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                      <span style={{ width: 28, height: 28, borderRadius: 8, background: gradientFor(r.name), display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, color: "#fff" }}>{initials(r.name)}</span>
+                      {r.name}
+                    </span>
+                  </td>
+                  <td style={{ padding: 10 }}>
+                    <span style={{ fontSize: 10, fontWeight: 700, padding: "3px 8px", borderRadius: 20, letterSpacing: 0.4,
+                      color: r.role === "Team Lead" ? C.purple : C.blue,
+                      background: r.role === "Team Lead" ? "rgba(155,126,232,0.15)" : "rgba(74,143,231,0.15)" }}>
+                      {r.role === "Team Lead" ? "TEAM LEAD" : "PREPARER"}
+                    </span>
+                  </td>
+                  <td style={{ ...num, color: C.pri, fontWeight: 700 }}>{r.total.toFixed(2)}h</td>
+                  <td style={{ ...num, color: C.teal }}>{r.billable.toFixed(2)}h</td>
+                  <td style={{ ...num, color: C.orange }}>{r.nonBillable.toFixed(2)}h</td>
+                  <td style={{ padding: 10, minWidth: 120 }}>
+                    <div title={`${pct.toFixed(0)}% billable`} style={{ height: 8, borderRadius: 4, background: "rgba(242,137,90,0.35)", overflow: "hidden" }}>
+                      <div style={{ width: `${pct}%`, height: "100%", background: C.teal }} />
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+            <tr style={{ borderTop: `2px solid ${C.border}` }}>
+              <td colSpan={2} style={{ padding: 10, color: C.sec, fontWeight: 700 }}>Total</td>
+              <td style={{ ...num, color: C.pri, fontWeight: 700 }}>{sum("total").toFixed(2)}h</td>
+              <td style={{ ...num, color: C.teal, fontWeight: 700 }}>{sum("billable").toFixed(2)}h</td>
+              <td style={{ ...num, color: C.orange, fontWeight: 700 }}>{sum("nonBillable").toFixed(2)}h</td>
+              <td />
+            </tr>
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
 // Client portal: open questions (Delays tab, open + in progress), oldest first.
 function PortalOpenQuestions({ id, questions, loading }) {
   const items = questions?.items ?? [];
@@ -1788,6 +1856,7 @@ ${Object.entries(staffObj).map(([name, v]) => {
             client's open questions and BOD/EOD review instead. */}
         {portal ? (
           <>
+            <PortalTeamTable staff={data?.staff} periodLabel={periodLabel} loading={loading} />
             <PortalOpenQuestions id="portal-open-questions" questions={data?.openQuestions} loading={loading} />
             <div>
               <div style={{ fontSize: 13, fontWeight: 600, color: C.sec, margin: "4px 0 12px" }}>🌆 BOD / EOD Review</div>
