@@ -29,7 +29,9 @@ const STAGE_COLORS = {
 const STAGE_ORDER = ["Not Started", "In Process", "Review", "Posted Query", "Completed"];
 const COMPARE_CATEGORIES = ["Total Files", "Not Started", "In Process", "Review", "Posted Query", "Completed"];
 
-export default function BodEodReview({ teamId }) {
+// sourceUrl overrides the team endpoint (client portal: /api/portal/bod-eod,
+// one client, allowlisted fields).
+export default function BodEodReview({ teamId, sourceUrl }) {
   const [payload, setPayload]               = useState(null);
   const [loading, setLoading]               = useState(true);
   const [err, setErr]                       = useState(null);
@@ -45,7 +47,7 @@ export default function BodEodReview({ teamId }) {
     setLoading(true);
     setErr(null);
     try {
-      const r = await authFetch(`/api/team/${teamId}/bod-eod`);
+      const r = await authFetch(sourceUrl || `/api/team/${teamId}/bod-eod`);
       const j = await r.json();
       setPayload(j);
       if (j?.clients?.length && !selectedClient) {
@@ -57,7 +59,7 @@ export default function BodEodReview({ teamId }) {
       setLoading(false);
     }
   }
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [teamId]);
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, [teamId, sourceUrl]);
 
   const client = useMemo(() => {
     if (!payload?.clients?.length) return null;
@@ -215,7 +217,9 @@ export default function BodEodReview({ teamId }) {
     return (
       <div style={panelStyle()}>
         <div style={{ color: YELLOW, fontWeight: 800, marginBottom: 6 }}>
-          {payload.error === "no_bod_eod_mapping"
+          {sourceUrl && payload.error_detail
+            ? payload.error_detail
+            : payload.error === "no_bod_eod_mapping"
             ? "BOD/EOD not configured for this team"
             : payload.error === "no_sheet_id"
             ? "No Google Sheet configured for this team"
@@ -238,6 +242,7 @@ export default function BodEodReview({ teamId }) {
           this view; the outer TeamDashboard period selector still drives
           which tab is active. */}
       <div style={{ ...panelStyle(), padding: 14, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+        {!sourceUrl && (<>
         <FilterLabel>Client</FilterLabel>
         <select
           value={selectedClient || ""}
@@ -253,6 +258,7 @@ export default function BodEodReview({ teamId }) {
             <option key={c.client_name} value={c.client_name}>{c.client_name}</option>
           ))}
         </select>
+        </>)}
 
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {[

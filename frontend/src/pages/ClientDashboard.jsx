@@ -3,6 +3,7 @@ import { C, API_BASE, authFetch } from "../config";
 import { LiveIndicator, useAutoRefresh } from "../components/LiveIndicator";
 import DelayDetailModal from "../components/DelayDetailModal";
 import SimpleBreakdownModal from "../components/SimpleBreakdownModal";
+import BodEodReview from "../components/BodEodReview";
 import {
   BarChart,
   Bar,
@@ -319,6 +320,59 @@ function KpiCard({ label, value, color, suffix = "h", sublabel, onClick, decimal
   );
 }
 
+// Client portal: open questions (Delays tab, open + in progress), oldest first.
+function PortalOpenQuestions({ id, questions, loading }) {
+  const items = questions?.items ?? [];
+  return (
+    <div id={id} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 20 }}>
+      <div style={{ fontSize: 13, fontWeight: 600, color: C.sec, marginBottom: 16 }}>
+        ❓ Open Questions {questions ? `(${questions.count ?? items.length})` : ""}
+      </div>
+      {loading ? (
+        <div style={{ height: 120 }} className="kpi-skeleton" />
+      ) : questions && questions.available === false ? (
+        <div style={{ color: C.muted, fontSize: 13, fontStyle: "italic" }}>The questions log isn't set up for your account yet.</div>
+      ) : items.length === 0 ? (
+        <div style={{ color: C.green, fontSize: 14, fontWeight: 600 }}>✓ No open questions — nothing is waiting on you.</div>
+      ) : (
+        <div style={{ maxHeight: 420, overflowY: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+            <thead>
+              <tr>
+                {[["Question", "left"], ["Posted", "left"], ["Waiting", "right"], ["Status", "center"]].map(([h, a]) => (
+                  <th key={h} style={{ textAlign: a, padding: "8px 10px", fontSize: 11, color: C.muted, textTransform: "uppercase", letterSpacing: 0.5, borderBottom: `1px solid ${C.border}`, position: "sticky", top: 0, background: C.card }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((q, i) => {
+                const d = Number(q.daysPending) || 0;
+                const col = d >= 8 ? C.red : d >= 3 ? C.orange : C.sec;
+                return (
+                  <tr key={i} style={{ borderTop: `1px solid ${C.border}` }}>
+                    <td style={{ padding: "8px 10px", color: C.pri, lineHeight: 1.45 }}>{q.question || "—"}</td>
+                    <td style={{ padding: "8px 10px", color: C.sec, whiteSpace: "nowrap", fontFamily: "'DM Mono', monospace", fontSize: 12 }}>{q.postedOn || "—"}</td>
+                    <td style={{ padding: "8px 10px", color: col, textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>
+                      {q.daysPending == null ? "—" : `${d} day${d === 1 ? "" : "s"}`}
+                    </td>
+                    <td style={{ padding: "8px 10px", textAlign: "center", whiteSpace: "nowrap" }}>
+                      <span style={{ fontSize: 10, fontWeight: 700, padding: "3px 8px", borderRadius: 20, letterSpacing: 0.4,
+                        color: q.status === "in_progress" ? C.yellow : C.orange,
+                        background: q.status === "in_progress" ? "rgba(240,185,71,0.15)" : "rgba(242,137,90,0.15)" }}>
+                        {q.status === "in_progress" ? "IN PROGRESS" : "OPEN"}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function KpiSkeleton() {
   return (
     <div
@@ -512,6 +566,8 @@ function ProjectDetailModal({ project, clientName, onClose }) {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
+  // Portal payloads strip employee + notes; hide those columns then.
+  const showPeople = (project?.entries || []).some((e) => "employee" in e);
   const entries = useMemo(() => {
     const arr = [...(project?.entries || [])];
     switch (sortBy) {
@@ -564,7 +620,7 @@ function ProjectDetailModal({ project, clientName, onClose }) {
               <span style={{ color: "#FFFFFF", fontWeight: 600 }}>{(project.hours ?? 0).toFixed(2)}h total</span> ·{" "}
               <span style={{ color: _PROJ_GREEN }}>{(project.billableHours ?? 0).toFixed(2)}h billable</span> ·{" "}
               <span style={{ color: "#F2895A" }}>{(project.nonBillableHours ?? 0).toFixed(2)}h non-bill</span> ·{" "}
-              {entries.length} entries · {project.uniqueEmployeesCount ?? 0} employee{(project.uniqueEmployeesCount ?? 0) === 1 ? "" : "s"}
+              {entries.length} entries{showPeople && <> · {project.uniqueEmployeesCount ?? 0} employee{(project.uniqueEmployeesCount ?? 0) === 1 ? "" : "s"}</>}
             </div>
           </div>
           <button
@@ -614,7 +670,7 @@ function ProjectDetailModal({ project, clientName, onClose }) {
           >
             <option value="date_desc"      style={{ background: "#0F1F3A", color: "#FFFFFF" }}>📅 Date (newest first)</option>
             <option value="date_asc"       style={{ background: "#0F1F3A", color: "#FFFFFF" }}>📅 Date (oldest first)</option>
-            <option value="employee_asc"   style={{ background: "#0F1F3A", color: "#FFFFFF" }}>👤 Employee (A → Z)</option>
+            {showPeople && <option value="employee_asc"   style={{ background: "#0F1F3A", color: "#FFFFFF" }}>👤 Employee (A → Z)</option>}
             <option value="service_asc"    style={{ background: "#0F1F3A", color: "#FFFFFF" }}>🔧 Service Code (A → Z)</option>
             <option value="hours_desc"     style={{ background: "#0F1F3A", color: "#FFFFFF" }}>⏱ Hours (highest first)</option>
             <option value="hours_asc"      style={{ background: "#0F1F3A", color: "#FFFFFF" }}>⏱ Hours (lowest first)</option>
@@ -629,7 +685,7 @@ function ProjectDetailModal({ project, clientName, onClose }) {
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, color: "#FFFFFF" }}>
             <thead>
               <tr style={{ background: "rgba(255,255,255,0.08)" }}>
-                {[["Date", "left"], ["Employee", "left"], ["Service Code", "left"], ["Notes", "left"], ["Hours", "right"], ["Billable", "center"]].map(([h, a]) => (
+                {[["Date", "left"], ...(showPeople ? [["Employee", "left"]] : []), ["Service Code", "left"], ...(showPeople ? [["Notes", "left"]] : []), ["Hours", "right"], ["Billable", "center"]].map(([h, a]) => (
                   <th key={h} style={{ padding: "10px 12px", textAlign: a, fontSize: 11, color: "#FFFFFF", fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.5, whiteSpace: "nowrap" }}>
                     {h}
                   </th>
@@ -639,7 +695,7 @@ function ProjectDetailModal({ project, clientName, onClose }) {
             <tbody>
               {entries.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ padding: 24, textAlign: "center", color: "rgba(255,255,255,0.6)", fontStyle: "italic" }}>
+                  <td colSpan={showPeople ? 6 : 4} style={{ padding: 24, textAlign: "center", color: "rgba(255,255,255,0.6)", fontStyle: "italic" }}>
                     No entries for this project.
                   </td>
                 </tr>
@@ -648,15 +704,15 @@ function ProjectDetailModal({ project, clientName, onClose }) {
                   <td style={{ padding: "8px 12px", whiteSpace: "nowrap", color: "rgba(255,255,255,0.75)", fontFamily: "'DM Mono', monospace" }}>
                     {e.date || "—"}
                   </td>
-                  <td style={{ padding: "8px 12px", color: "#FFFFFF", fontWeight: 600, whiteSpace: "nowrap" }}>
+                  {showPeople && <td style={{ padding: "8px 12px", color: "#FFFFFF", fontWeight: 600, whiteSpace: "nowrap" }}>
                     {e.employee || "—"}
-                  </td>
+                  </td>}
                   <td title={e.serviceCode || ""} style={{ padding: "8px 12px", color: "#C5B3FF", fontFamily: "'DM Mono', monospace", fontSize: 11, whiteSpace: "nowrap" }}>
                     {e.serviceCode || "—"}
                   </td>
-                  <td style={{ padding: "8px 12px", color: "#FFFFFF" }}>
+                  {showPeople && <td style={{ padding: "8px 12px", color: "#FFFFFF" }}>
                     {e.notes || <span style={{ color: "rgba(255,255,255,0.5)" }}>—</span>}
-                  </td>
+                  </td>}
                   <td style={{ padding: "8px 12px", textAlign: "right", fontFamily: "'DM Mono', monospace", fontWeight: 600, color: "#FFFFFF" }}>
                     {(e.hours ?? 0).toFixed(2)}
                   </td>
@@ -948,7 +1004,18 @@ function ProjectsBreakdownChart({ projects, clientName, loading }) {
 }
 
 // ── Main ─────────────────────────────────────────────────────────
-export default function ClientDashboard({ clientName, initialPeriod, onPeriodChange, onBack, onContextUpdate, onOpenDepartureAnalysis }) {
+// `portal` = client portal mode ({ asCode, onExit, exitLabel }): data comes
+// from the allowlisted /api/portal/* endpoints (one client, no staff names,
+// no internal notes), and the staff sections are replaced by the client's
+// progress, open questions and BOD/EOD review. asCode is set only for an
+// admin's View as Client; for a client the server takes it from the session.
+export default function ClientDashboard({ clientName: clientNameProp, initialPeriod, onPeriodChange, onBack, onContextUpdate, onOpenDepartureAnalysis, portal = null }) {
+  const isPortal = !!portal;
+  const portalQs = portal?.asCode ? `as=${encodeURIComponent(portal.asCode)}` : "";
+  const portalUrl = useCallback(
+    (path, qs = "") => `/api/portal/${path}${qs || portalQs ? "?" : ""}${[qs, portalQs].filter(Boolean).join("&")}`,
+    [portalQs],
+  );
   // initialPeriod seeds from ?period= on a shared link; the page still owns
   // its own period state from then on.
   const [period, setPeriod] = useState(initialPeriod || "monthly");
@@ -960,6 +1027,8 @@ export default function ClientDashboard({ clientName, initialPeriod, onPeriodCha
     if (onPeriodChange) onPeriodChange(period);
   }, [period, onPeriodChange]);
   const [data, setData] = useState(null);
+  // Portal: the server names the client (firm name); nothing from the URL.
+  const clientName = portal ? (data?.firmName || clientNameProp || "") : clientNameProp;
   const [loading, setLoading] = useState(true);
   const [trend, setTrend] = useState([]);
   const [trendLoading, setTrendLoading] = useState(true);
@@ -987,9 +1056,13 @@ export default function ClientDashboard({ clientName, initialPeriod, onPeriodCha
     const p = PERIODS.find((pp) => pp.key === period) ?? PERIODS[2];
     if (period === "custom" && (!customRange.from || !customRange.to)) return;
     if (!silent) setLoading(true);
-    const url = period === "custom"
-      ? `/api/client/${encodeURIComponent(clientName)}/custom?from=${customRange.from}&to=${customRange.to}`
-      : `/api/client/${encodeURIComponent(clientName)}/${p.endpoint}`;
+    const url = isPortal
+      ? portalUrl("data", period === "custom"
+          ? `period=custom&from=${customRange.from}&to=${customRange.to}`
+          : `period=${p.endpoint}`)
+      : period === "custom"
+      ? `/api/client/${encodeURIComponent(clientNameProp)}/custom?from=${customRange.from}&to=${customRange.to}`
+      : `/api/client/${encodeURIComponent(clientNameProp)}/${p.endpoint}`;
     authFetch(url, { signal: ctrl.signal })
       .then((r) => r.json())
       .then((d) => {
@@ -1003,7 +1076,7 @@ export default function ClientDashboard({ clientName, initialPeriod, onPeriodCha
         setData({ summary: {}, staff: [] });
         if (!silent) setLoading(false);
       });
-  }, [clientName, period, customRange.from, customRange.to]);
+  }, [clientNameProp, period, customRange.from, customRange.to, isPortal, portalUrl]);
 
   const isLive = period === "today";
   const refreshSilent = useCallback(() => fetchMain(true), [fetchMain]);
@@ -1011,7 +1084,7 @@ export default function ClientDashboard({ clientName, initialPeriod, onPeriodCha
 
   const fetchTrend = useCallback(
     (bustCache = false) => {
-      const cacheKey = clientName;
+      const cacheKey = clientNameProp;
       if (!bustCache && trendCacheRef.current[cacheKey]) {
         setTrend(trendCacheRef.current[cacheKey]);
         setTrendLoading(false);
@@ -1021,7 +1094,7 @@ export default function ClientDashboard({ clientName, initialPeriod, onPeriodCha
       const ctrl = new AbortController();
       trendAbortRef.current = ctrl;
       setTrendLoading(true);
-      authFetch(`/api/client/${encodeURIComponent(clientName)}/trend`, { signal: ctrl.signal })
+      authFetch(isPortal ? portalUrl("trend") : `/api/client/${encodeURIComponent(clientNameProp)}/trend`, { signal: ctrl.signal })
         .then((r) => r.json())
         .then((d) => {
           if (ctrl.signal.aborted) return;
@@ -1035,7 +1108,7 @@ export default function ClientDashboard({ clientName, initialPeriod, onPeriodCha
           setTrendLoading(false);
         });
     },
-    [clientName]
+    [clientNameProp, isPortal, portalUrl]
   );
 
   useEffect(() => {
@@ -1066,7 +1139,7 @@ export default function ClientDashboard({ clientName, initialPeriod, onPeriodCha
     });
     const utilRate = summary.overallEfficiency ?? 0;
     const targetCtx = `Target ${(summary.targetHours ?? 0).toFixed(2)}h (fixed monthly)`;
-    const ctx = `Client: ${clientName} — ${data.period ?? ""}
+    const ctx = `Client: ${clientNameProp} — ${data.period ?? ""}
 Total: ${targetCtx} | Billable ${summary.totalBillable ?? 0}h | Non-Bill ${summary.totalNonBillable ?? 0}h | Util ${utilRate}%
 
 STAFF DETAILS:
@@ -1079,18 +1152,20 @@ ${Object.entries(staffObj).map(([name, v]) => {
   return `• ${name}: ${v.billable}h billable, ${v.nonBillable}h non-billable, ${rate}% util${notesStr}`;
 }).join("\n")}`;
     onContextUpdate(ctx);
-  }, [data, clientName, onContextUpdate]);
+  }, [data, clientNameProp, onContextUpdate]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    try {
-      await authFetch(`/api/clear-cache`, { method: "POST" });
-    } catch (_) {}
-    delete trendCacheRef.current[clientName];
+    if (!isPortal) {
+      try {
+        await authFetch(`/api/clear-cache`, { method: "POST" });
+      } catch (_) {}
+    }
+    delete trendCacheRef.current[clientNameProp];
     fetchTrend(true);
     fetchMain();
     setTimeout(() => setRefreshing(false), 800);
-  }, [clientName, fetchMain, fetchTrend]);
+  }, [clientNameProp, fetchMain, fetchTrend, isPortal]);
 
   const summary = data?.summary ?? {};
 
@@ -1178,6 +1253,7 @@ ${Object.entries(staffObj).map(([name, v]) => {
           flexWrap: "wrap",
         }}
       >
+        {!portal && (
         <button
           onClick={onBack}
           style={{
@@ -1196,6 +1272,7 @@ ${Object.entries(staffObj).map(([name, v]) => {
         >
           ← Back
         </button>
+        )}
 
         <div style={{ display: "flex", alignItems: "center", gap: 12, flex: 1 }}>
           <div
@@ -1215,8 +1292,16 @@ ${Object.entries(staffObj).map(([name, v]) => {
             {initials(clientName)}
           </div>
           <div>
-            <div style={{ fontSize: 16, fontWeight: 700, color: C.pri }}>{clientName}</div>
-            <div style={{ fontSize: 12, color: C.sec }}>Client Performance Dashboard</div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: C.pri, display: "flex", alignItems: "center", gap: 8 }}>
+              {clientName}
+              {portal && data?.clientCode && (
+                <span style={{
+                  fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 6, letterSpacing: 1,
+                  background: "rgba(0,200,150,0.15)", color: C.teal, fontFamily: "'DM Mono', monospace",
+                }}>{data.clientCode}</span>
+              )}
+            </div>
+            <div style={{ fontSize: 12, color: C.sec }}>{portal ? "MoneyPenny Dashboard" : "Client Performance Dashboard"}</div>
           </div>
         </div>
 
@@ -1409,6 +1494,18 @@ ${Object.entries(staffObj).map(([name, v]) => {
             </div>
           )}
         </div>
+        {portal?.onExit && (
+          <button
+            onClick={portal.onExit}
+            style={{
+              background: "transparent", border: `1px solid ${C.border}`, color: C.sec,
+              borderRadius: 8, padding: "7px 14px", cursor: "pointer", fontSize: 13,
+              fontFamily: "'DM Sans', sans-serif",
+            }}
+          >
+            {portal.exitLabel || "Sign out"}
+          </button>
+        )}
       </div>
 
       {/* Body */}
@@ -1417,6 +1514,47 @@ ${Object.entries(staffObj).map(([name, v]) => {
         {loading ? (
           <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
             {[1, 2, 3, 4, 5].map((i) => <KpiSkeleton key={i} />)}
+          </div>
+        ) : portal ? (
+          <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+            <KpiCard
+              label="Billable Hours"
+              value={summary.totalBillable}
+              color={C.teal}
+              sublabel={periodLabel}
+              onClick={() => setKpiModal({ open: true, type: "billable" })}
+            />
+            <KpiCard
+              label="Non-Billable"
+              value={summary.totalNonBillable}
+              color={C.orange}
+              onClick={() => setKpiModal({ open: true, type: "nonBillable" })}
+            />
+            <KpiCard
+              label="Committed"
+              value={summary.targetHours}
+              color={C.blue}
+              sublabel="monthly commitment"
+              onClick={() => setKpiModal({ open: true, type: "total" })}
+            />
+            <KpiCard
+              label="Utilization"
+              value={summary.targetUtilPct ?? 0}
+              color={C.purple}
+              suffix="%"
+              decimals={0}
+              sublabel="billable vs commitment"
+              onClick={() => setKpiModal({ open: true, type: "total" })}
+            />
+            <KpiCard
+              label="Open Questions"
+              value={data?.openQuestions?.count ?? 0}
+              color={(data?.openQuestions?.count ?? 0) > 0 ? C.red : C.green}
+              suffix=""
+              decimals={0}
+              sublabel={data?.openQuestions?.oldestDays ? `oldest ${data.openQuestions.oldestDays}d` : "waiting on you"}
+              onClick={() => document.getElementById("portal-open-questions")?.scrollIntoView({ behavior: "smooth" })}
+            />
           </div>
         ) : (
           <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
@@ -1521,7 +1659,38 @@ ${Object.entries(staffObj).map(([name, v]) => {
             )}
           </div>
 
-          {/* Hours by Staff horizontal bar */}
+          {/* Hours by Staff (team view) / Progress vs Commitment (portal) */}
+          {portal ? (
+            <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: "20px 16px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, gap: 8, flexWrap: "wrap" }}>
+                <div style={{ fontSize: 13, fontWeight: 600, color: C.sec }}>Progress vs Commitment</div>
+                {data?.progressLabel && (
+                  <div style={{ fontSize: 10, color: C.muted, fontStyle: "italic" }}>{data.progressLabel} · cumulative billable hours</div>
+                )}
+              </div>
+              {loading ? (
+                <div style={{ height: 220 }} className="kpi-skeleton" />
+              ) : !(data?.progress?.length) ? (
+                <div style={{ height: 220, display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, fontSize: 13 }}>
+                  No hours logged yet this month.
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height={220}>
+                  <LineChart data={data.progress.map((p) => ({ ...p, day: Number(String(p.date).slice(8, 10)) }))}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={C.border} />
+                    <XAxis dataKey="day" tick={{ fill: C.muted, fontSize: 10 }} axisLine={false} tickLine={false} height={40}
+                      label={{ value: "Day of Month", position: "insideBottom", offset: 0, fill: C.sec, fontSize: 11, fontWeight: 700 }} />
+                    <YAxis tick={{ fill: C.muted, fontSize: 11 }} axisLine={false} tickLine={false}
+                      label={{ value: "Hours", angle: -90, position: "insideLeft", fill: C.sec, fontSize: 11, fontWeight: 700, style: { textAnchor: "middle" } }} />
+                    <Tooltip content={<DarkTooltip />} />
+                    <Legend wrapperStyle={{ fontSize: 11, color: C.sec }} />
+                    <Line type="monotone" dataKey="committed" name="Committed" stroke={C.blue} strokeWidth={2} strokeDasharray="5 4" dot={false} />
+                    <Line type="monotone" dataKey="actual" name="Billable (actual)" stroke={C.teal} strokeWidth={2.5} dot={false} connectNulls={false} />
+                  </LineChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          ) : (
           <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: "20px 16px" }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: C.sec, marginBottom: 16 }}>
               Hours by Staff
@@ -1542,23 +1711,24 @@ ${Object.entries(staffObj).map(([name, v]) => {
               </ResponsiveContainer>
             )}
           </div>
+          )}
 
           {/* Open Questions & Delays — Aging Report (from parent team's EOD sheet) */}
           {/* Spans both columns — third card on a 2-wide grid would otherwise
               sit alone in the left column. */}
           <div style={{ gridColumn: "1 / -1", background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: "20px 16px" }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: C.sec, marginBottom: 16 }}>
-              Open Questions & Delays — Aging Report
+              {portal ? "Delays — Aging Report" : "Open Questions & Delays — Aging Report"}
             </div>
             {loading ? (
               <div style={{ height: 220 }} className="kpi-skeleton" />
             ) : !data?.parentTeamId ? (
               <div style={{ height: 220, display: "flex", alignItems: "center", justifyContent: "center", color: C.orange, fontSize: 13, textAlign: "center", padding: 16, lineHeight: 1.5 }}>
-                Client not mapped to any team — contact admin to add it to TEAM_CLIENTS.
+                {portal ? "Questions and delays aren't set up for your account yet." : "Client not mapped to any team — contact admin to add it to TEAM_CLIENTS."}
               </div>
             ) : !data?.hasEodSheet ? (
               <div style={{ height: 220, display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, fontSize: 13, fontStyle: "italic", textAlign: "center", padding: 16 }}>
-                No EOD sheet configured for {data?.parentTeamId}.
+                {portal ? "Questions and delays aren't set up for your account yet." : <>No EOD sheet configured for {data?.parentTeamId}.</>}
               </div>
             ) : agingTotalOpen === 0 && !agingHasAnyData ? (
               <div style={{ height: 220, display: "flex", alignItems: "center", justifyContent: "center", color: C.green, fontSize: 14, fontWeight: 600, textAlign: "center", padding: 16 }}>
@@ -1614,7 +1784,17 @@ ${Object.entries(staffObj).map(([name, v]) => {
 
         </div>
 
-        {/* Staff Performance Table */}
+        {/* Staff Performance Table (team view only) — the portal shows the
+            client's open questions and BOD/EOD review instead. */}
+        {portal ? (
+          <>
+            <PortalOpenQuestions id="portal-open-questions" questions={data?.openQuestions} loading={loading} />
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: C.sec, margin: "4px 0 12px" }}>🌆 BOD / EOD Review</div>
+              <BodEodReview teamId="portal" sourceUrl={portalUrl("bod-eod")} />
+            </div>
+          </>
+        ) : (
         <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 20 }}>
           <div style={{ fontSize: 13, fontWeight: 600, color: C.sec, marginBottom: 16 }}>
             Staff Performance
@@ -1629,10 +1809,12 @@ ${Object.entries(staffObj).map(([name, v]) => {
             />
           )}
         </div>
+        )}
       </div>
       <DelayDetailModal
         day={selectedDay}
         clientName={clientName}
+        urlFor={portal ? (iso) => portalUrl("delays", `date=${encodeURIComponent(iso)}`) : undefined}
         onClose={() => setSelectedDay(null)}
       />
       {kpiModal.open && (() => {

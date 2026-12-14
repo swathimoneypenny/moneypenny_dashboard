@@ -9699,14 +9699,8 @@ def _portal_open_questions(client_name: str) -> dict:
                                if isinstance(i["daysPending"], (int, float))] or [0])}
 
 
-async def _portal_payload(code: str, firm_name: str | None, period: str) -> dict:
-    team_id, entry = _portal_client_entry(code)
-    if not entry:
-        return {"clientCode": code, "firmName": firm_name, "error": "client_not_found",
-                "message": f"No client with code {code} is configured."}
-    name = entry["name"]
-    data = await _client_data(name, period)
-    s = data.get("summary") or {}
+async def _portal_progress(name: str, s: dict) -> list[dict]:
+    """Daily cumulative billable hours vs the pro-rated commitment."""
     start, as_of = s.get("periodStart"), s.get("asOf") or datetime.now().strftime("%Y-%m-%d")
     end = s.get("periodEnd") or as_of
     # Daily billable hours on this client for the progress chart.
@@ -9735,6 +9729,20 @@ async def _portal_payload(code: str, firm_name: str | None, period: str) -> dict
                 point["actual"] = round(cum, 1)
             progress.append(point)
             cur += timedelta(days=1)
+    return progress
+
+
+async def _portal_payload(code: str, firm_name: str | None, period: str) -> dict:
+    team_id, entry = _portal_client_entry(code)
+    if not entry:
+        return {"clientCode": code, "firmName": firm_name, "error": "client_not_found",
+                "message": f"No client with code {code} is configured."}
+    name = entry["name"]
+    data = await _client_data(name, period)
+    s = data.get("summary") or {}
+    start, as_of = s.get("periodStart"), s.get("asOf") or datetime.now().strftime("%Y-%m-%d")
+    end = s.get("periodEnd") or as_of
+    progress = await _portal_progress(name, s)
     questions = await asyncio.to_thread(_portal_open_questions, name)
     aging = data.get("delaysAgeSummary") or {}
     return {
@@ -9803,6 +9811,215 @@ async def admin_view_as(client_code: str, request: Request, period: str = "month
     firm = next((a.get("firm_name") for a in client_accounts.list_accounts()
                  if a.get("client_code") == code and a.get("firm_name")), None)
     return {**await _portal_payload(code, firm, period), "viewAs": True}
+
+
+# ── Client portal: rich dashboard (same layout as the TL Client View) ──
+# These four endpoints feed ClientDashboard in portal mode. They reuse the
+# same builders as /api/client/{name}/* but return ALLOWLISTED fields only:
+# no staff/preparer names, no per-person hours, no timesheet notes, no TL
+# notes, no sheet ids. The client comes from the session; an admin passes
+# ?as=CODE (View as Client) and every such call is audit-logged.
+
+def _portal_target(request: Request, as_code: str | None, what: str):
+    """(code, firm, team_id, entry, None) or (.., JSONResponse) on refusal."""
+    user = getattr(request.state, "user", None) or {}
+    if user.get("role") == "client":
+        code, firm = (user.get("client_code") or "").upper(), user.get("firm_name")
+    else:
+        if user.get("role") and user.get("role") != "admin":
+            return None, None, None, None, JSONResponse({"error": "forbidden"}, status_code=403)
+        code = (as_code or "").strip().upper()
+        if not re.fullmatch(r"[A-Z0-9]{2,6}", code):
+            return None, None, None, None, JSONResponse(
+                {"error": "bad_code", "message": "Admins: pass ?as=CLIENTCODE."}, status_code=400)
+        client_accounts.audit("view_as_client", by=_admin_actor(request), client_code=code,
+                              endpoint=what, ip=_request_ip(request))
+        firm = next((a.get("firm_name") for a in client_accounts.list_accounts()
+                     if a.get("client_code") == code and a.get("firm_name")), None)
+    team_id, entry = _portal_client_entry(code)
+    if not entry:
+        return code, firm, None, None, JSONResponse(
+            {"error": "client_not_found", "message": f"No client with code {code} is configured."},
+            status_code=404)
+    return code, firm, team_id, entry, None
+
+
+def _pick(d: dict | None, keys) -> dict:
+    d = d or {}
+    return {k: d[k] for k in keys if k in d}
+
+
+_PORTAL_SUMMARY_KEYS = (
+    "totalBillable", "totalNonBillable", "overallEfficiency", "targetHours", "targetHoursFull",
+    "estHrsMonthly", "targetUtilPct", "targetStatus", "periodKey", "periodStart", "periodEnd",
+    "asOf", "workingDaysTotal", "workingDaysElapsed",
+)
+_PORTAL_AGE_KEYS = ("today", "1to2days", "3to7days", "8plusDays", "totalOpen", "oldestDays", "oldestQuery")
+_PORTAL_DAY_KEYS = ("date", "total", "completed", "fresh", "aging", "overdue", "topQueries",
+                    "statusBreakdown", "totalDelays", "inProgress", "awaitingResponse",
+                    "hasQuery", "queryPreview", "ageDays")
+_PORTAL_DAY_ROW_KEYS = ("queryText", "statusNorm", "ageDays", "raisedDate", "raisedDateFormatted",
+                        "isCompleted", "resolvedInDays", "resolvedOnDate", "resolvedOnFormatted")
+# No "reason" / "workflow_status": those columns are MoneyPenny's internal triage.
+_PORTAL_DELAY_ROW_KEYS = ("serial_no", "date_posted", "date_posted_iso", "question",
+                          "client_reply", "mp_reply", "status", "status_raw",
+                          "file_name", "close_date", "close_date_iso", "days_aging")
+
+
+def _portal_display_name(entry: dict, firm: str | None) -> str:
+    return firm or re.sub(r"^[A-Z0-9]{2,6}\s*-\s*", "", entry.get("name") or "")
+
+
+def _portal_clean_client_data(data: dict, code: str, firm: str | None, entry: dict) -> dict:
+    s = _pick(data.get("summary"), _PORTAL_SUMMARY_KEYS)
+    bill, non = float(s.get("totalBillable") or 0), float(s.get("totalNonBillable") or 0)
+    projects = []
+    for p in data.get("projectsBreakdown") or []:
+        projects.append({
+            **_pick(p, ("projectName", "hours", "billableHours", "nonBillableHours", "entriesCount")),
+            "entries": [_pick(e, ("date", "serviceCode", "hours", "billable")) for e in p.get("entries") or []],
+        })
+    by_day = []
+    for d in data.get("delaysByDay") or []:
+        row = _pick(d, _PORTAL_DAY_KEYS)
+        row["topQueries"] = [{"text": q.get("text"), "ageDays": q.get("ageDays"), "client": ""}
+                             for q in d.get("topQueries") or []]
+        row["allRows"] = [_pick(r, _PORTAL_DAY_ROW_KEYS) for r in d.get("allRows") or []]
+        by_day.append(row)
+    return {
+        "clientCode": code,
+        "firmName": _portal_display_name(entry, firm),
+        "period": data.get("period"),
+        "summary": s,
+        "totalBillable": round(bill, 2), "totalNonBillable": round(non, 2),
+        "totalHours": round(bill + non, 2),
+        "projectsBreakdown": projects,
+        # The UI only tests these for truthiness; never expose the team id.
+        "parentTeamId": "portal" if data.get("parentTeamId") else None,
+        "hasEodSheet": bool(data.get("hasEodSheet")),
+        "delaysAgeSummary": _pick(data.get("delaysAgeSummary"), _PORTAL_AGE_KEYS),
+        "delaysByDay": by_day,
+        "error": data.get("error"),
+    }
+
+
+@app.get("/api/portal/data")
+async def portal_data(request: Request, period: str = "monthly", as_: str | None = Query(default=None, alias="as"),
+                      from_: str | None = Query(default=None, alias="from"), to: str | None = None):
+    """Rich client dashboard payload: today | weekly | monthly | custom."""
+    code, firm, _team, entry, refusal = _portal_target(request, as_, f"data:{period}")
+    if refusal:
+        return refusal
+    name = entry["name"]
+    if period == "custom":
+        try:
+            a = datetime.strptime((from_ or "")[:10], "%Y-%m-%d")
+            b = datetime.strptime((to or "")[:10], "%Y-%m-%d")
+        except ValueError:
+            return JSONResponse({"error": "bad_range", "message": "Use from/to as YYYY-MM-DD."}, status_code=400)
+        if b < a or (b - a).days > 400:
+            return JSONResponse({"error": "bad_range", "message": "Pick a range of up to 400 days."}, status_code=400)
+        data = await client_custom_range(name, a.strftime("%Y-%m-%d"), b.strftime("%Y-%m-%d"))
+    elif period in ("today", "weekly", "monthly"):
+        data = await _client_data(name, period)
+    else:
+        return JSONResponse({"error": "bad_period"}, status_code=400)
+    out = _portal_clean_client_data(data or {}, code, firm, entry)
+    # The commitment is a monthly figure, so the progress chart always shows
+    # the current month whatever period the tiles use.
+    month = data if period == "monthly" else await _client_data(name, "monthly")
+    out["progress"] = await _portal_progress(name, (month or {}).get("summary") or {})
+    out["progressLabel"] = (month or {}).get("period")
+    out["openQuestions"] = await asyncio.to_thread(_portal_open_questions, name)
+    return out
+
+
+@app.get("/api/portal/trend")
+async def portal_trend(request: Request, as_: str | None = Query(default=None, alias="as")):
+    """6-month billable trend, with per-project (never per-person) rollups."""
+    _code, _firm, _team, entry, refusal = _portal_target(request, as_, "trend")
+    if refusal:
+        return refusal
+    data = await client_trend(entry["name"])
+    return {"trend": [
+        {**_pick(t, ("month", "yearMonth", "hours", "billable", "nonBillable", "total")),
+         "byProject": t.get("byProject") or []}
+        for t in (data or {}).get("trend") or []
+    ]}
+
+
+@app.get("/api/portal/delays")
+async def portal_delays(request: Request, date: str | None = None,
+                        as_: str | None = Query(default=None, alias="as")):
+    """Delay rows for one day (the aging chart's click-through), this client only."""
+    _code, firm, _team, entry, refusal = _portal_target(request, as_, "delays")
+    if refusal:
+        return refusal
+    empty = {"clients": [], "tab_errors": [], "totals": {"total": 0, "open": 0, "in_progress": 0, "completed": 0}}
+    team_id, client_key = await asyncio.to_thread(_find_team_for_client, entry["name"])
+    if not team_id or not client_key:
+        return {**empty, "error": "not_available", "error_detail": "No questions log is set up for your account yet."}
+    try:
+        d = await asyncio.to_thread(_build_team_delays, team_id, date, client_key)
+    except Exception as e:
+        print(f"[portal] delays failed for {entry['name']!r}: {type(e).__name__}: {e}")
+        return {**empty, "error": "unavailable", "error_detail": "Could not load questions right now."}
+    shown = _portal_display_name(entry, firm)
+    return {
+        "date_filter": d.get("date_filter"),
+        "totals": d.get("totals") or empty["totals"],
+        "available_weeks": d.get("available_weeks") or [],
+        "tab_errors": [],
+        "error": "unavailable" if d.get("error") else None,
+        "error_detail": "Could not load questions right now." if d.get("error") else None,
+        "clients": [{
+            "client_name": shown,
+            "delays": [{**_pick(r, _PORTAL_DELAY_ROW_KEYS), "client_name": shown} for r in sec.get("delays") or []],
+            "open_all_count": sec.get("open_all_count", 0),
+        } for sec in d.get("clients") or []],
+    }
+
+
+@app.get("/api/portal/bod-eod")
+async def portal_bod_eod(request: Request, as_: str | None = Query(default=None, alias="as")):
+    """BOD/EOD review for this client only: committed vs booked hours and the
+    planned vs actual file counts. TL notes, MPLLC replies, training, staff
+    coverage and the raw sheet grid are left out."""
+    _code, firm, team_id, entry, refusal = _portal_target(request, as_, "bod-eod")
+    if refusal:
+        return refusal
+    shown = _portal_display_name(entry, firm)
+    base = {"team_id": "portal", "team_label": shown, "clients": [], "summary": {}}
+    gid_ref = None
+    for nm in [entry.get("name")] + list(entry.get("tsMatch") or []) + [firm]:
+        if nm and team_id:
+            gid_ref = _resolve_bod_eod_gid(team_id, nm)
+            if gid_ref:
+                break
+    # Team T's sheet uses a free-text layout the structured view can't read.
+    if not gid_ref or team_id == "team_t":
+        return {**base, "error": "no_bod_eod_mapping",
+                "error_detail": "BOD/EOD review isn't set up for your account yet."}
+    sheet_id, gid = _bod_eod_source(team_id, gid_ref)
+    try:
+        csv_text = await asyncio.to_thread(_fetch_bod_eod_csv, sheet_id, gid)
+        parsed = _bod_eod_parse_rows(shown, csv_text)
+    except Exception as e:
+        print(f"[portal] bod-eod failed for {entry['name']!r}: {type(e).__name__}: {e}")
+        return {**base, "error": "unavailable", "error_detail": "Could not load the BOD/EOD review right now."}
+    entries = []
+    for e in parsed.get("entries") or []:
+        entries.append({
+            **_pick(e, ("date", "committed_hours", "booked_hours", "efficiency_pct", "daily_committed",
+                        "daily_booked", "cumulative_committed", "cumulative_booked", "variance_hours",
+                        "comparison")),
+            "bod": _pick(e.get("bod"), ("monthly_plan", "daily_plan", "weekly_plan", "special_task_plan")),
+            "eod": _pick(e.get("eod"), ("monthly_actual", "daily_actual", "weekly_actual", "special_task_actual")),
+        })
+    client = {"client_name": shown, "entries": entries,
+              "heatmap": _bod_eod_build_heatmaps(entries),
+              "summary": parsed.get("summary") or {}}
+    return {**base, "clients": [client], "summary": _bod_eod_build_team_summary([client])}
 
 
 @app.get("/api/admin/client-accounts")

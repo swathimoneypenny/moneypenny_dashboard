@@ -256,7 +256,8 @@ function ClientSection({ section, date }) {
   );
 }
 
-export default function DelayDetailModal({ day, teamId, clientName, onClose }) {
+// urlFor(isoDate) overrides the endpoint (client portal: /api/portal/delays).
+export default function DelayDetailModal({ day, teamId, clientName, urlFor, onClose }) {
   useEffect(() => {
     if (!day) return;
     function onKey(e) {
@@ -284,7 +285,7 @@ export default function DelayDetailModal({ day, teamId, clientName, onClose }) {
 
   useEffect(() => {
     // Need a day + a source key (team or client) + a date to fetch.
-    const haveSource = !!teamId || !!clientName;
+    const haveSource = !!urlFor || !!teamId || !!clientName;
     if (!day || !haveSource || !dayDate) {
       setFetchState({ loading: false, data: null, error: null });
       return;
@@ -295,7 +296,7 @@ export default function DelayDetailModal({ day, teamId, clientName, onClose }) {
     // Team view → team endpoint (returns sections grouped by every client).
     // Client view → client endpoint (server resolves to the owning team and
     // filters to just that client). Both endpoints return the same shape.
-    const url = teamId
+    const url = urlFor ? urlFor(isoDate) : teamId
       ? `/api/team/${teamId}/delays?date=${encodeURIComponent(isoDate)}`
       : `/api/client/${encodeURIComponent(clientName)}/delays?date=${encodeURIComponent(isoDate)}`;
     authFetch(url, { signal: ctrl.signal })
@@ -309,7 +310,7 @@ export default function DelayDetailModal({ day, teamId, clientName, onClose }) {
         setFetchState({ loading: false, data: null, error: err?.message || String(err) });
       });
     return () => ctrl.abort();
-  }, [day, teamId, clientName, dayDate]);
+  }, [day, teamId, clientName, urlFor, dayDate]);
 
   // Reset the file filter when the client changes (a file from one client
   // won't exist under another → would otherwise hide everything).
