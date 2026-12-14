@@ -156,6 +156,11 @@ def request_otp(email: str) -> dict:
         return reply
 
     access = get_user_access(email)
+    if access.get("role") == "client":
+        # Client accounts sign in with their password (POST /api/auth/client-login);
+        # an emailed code must not become a way around it.
+        _record(email, "CLIENT_ACCOUNT_NO_OTP")
+        return reply
     code = generate_otp()
     try:
         code_hash = _hash_otp(code, email)
@@ -250,7 +255,7 @@ def _verify_otp(email: str, code: str) -> tuple[dict, str | None]:
     code = (code or "").strip()
     generic = {"status": "error", "message": "Invalid or expired code."}
 
-    if not is_authorized(email):
+    if not is_authorized(email) or (get_user_access(email) or {}).get("role") == "client":
         return generic, None
 
     with _lock:
@@ -292,13 +297,22 @@ def _verify_otp(email: str, code: str) -> tuple[dict, str | None]:
     }, token
 
 
-def issue_session_token(email: str) -> str:
+CLIENT_SESSION_TTL_DAYS = 7
+
+
+def issue_session_token(email: str, *, client_pwv: int | None = None) -> str:
+    """client_pwv: set for a client-portal session. The token then carries
+    kind=client and the account's password version; verify_session_token
+    rejects it once the password changes or is reset."""
+    ttl_days = SESSION_TTL_DAYS if client_pwv is None else CLIENT_SESSION_TTL_DAYS
     payload = {
         "email": email,
         "iat": int(time.time()),
-        "exp": int(time.time()) + SESSION_TTL_DAYS * 24 * 3600,
+        "exp": int(time.time()) + ttl_days * 24 * 3600,
         "jti": secrets.token_hex(8),
     }
+    if client_pwv is not None:
+        payload.update({"kind": "client", "pwv": int(client_pwv)})
     payload_b64 = base64.urlsafe_b64encode(
         json.dumps(payload, sort_keys=True).encode()).decode().rstrip("=")
     sig = hmac.new(_session_secret(), payload_b64.encode(), hashlib.sha256).hexdigest()
@@ -323,6 +337,18 @@ def verify_session_token(token: str) -> dict | None:
         if not access:
             # Revoked by removal from the whitelist since the token was issued.
             return None
+        if access["role"] == "client" or payload.get("kind") == "client":
+            # Both must agree: a staff token for an address that is now a client
+            # account (or the reverse) is not accepted.
+            import client_accounts
+            if (access["role"] != "client" or payload.get("kind") != "client"
+                    or int(payload.get("pwv", -1)) != access["pwv"]
+                    or access.get("disabled") or not client_accounts.enabled()):
+                return None
+            return {"email": email, "role": "client", "team": None, "teams": [],
+                    "name": access["name"], "client_code": access["client_code"],
+                    "firm_name": access["firm_name"],
+                    "must_change_password": not access["password_changed"]}
         return {"email": email, "role": access["role"],
                 "team": access["team"], "teams": user_teams(access),
                 "name": access["name"]}

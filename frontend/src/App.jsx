@@ -6,6 +6,8 @@ import EmployeeProfile from "./pages/EmployeeProfile";
 import ClientDepartureAnalysisPage from "./pages/ClientDepartureAnalysisPage";
 import WhaleSOPsPage from "./pages/WhaleSOPsPage";
 import LoginPage from "./pages/LoginPage";
+import ClientPortal from "./pages/ClientPortal";
+import ChangePasswordPage from "./pages/ChangePasswordPage";
 import Chatbot from "./components/Chatbot";
 import RosterBanner from "./components/RosterBanner";
 import { API_BASE, getToken, clearToken } from "./config";
@@ -106,7 +108,43 @@ export default function App() {
     return null;
   }
   if (authed === false) {
-    return <LoginPage onLogin={() => setAuthed(true)} />;
+    // Re-check with /api/auth/me so currentUser (role, team, client) is known.
+    return <LoginPage onLogin={() => setAuthed(null)} />;
+  }
+
+  // ── Client accounts ──────────────────────────────────────────────
+  // A client sees only the portal: no team pages, no chatbot, no roster
+  // banner. The server enforces the same (require_auth confines client
+  // sessions to /api/portal/*); this keeps the UI from offering dead ends.
+  if (currentUser?.role === "client") {
+    if (currentUser.must_change_password) {
+      return (
+        <ChangePasswordPage
+          user={currentUser}
+          onDone={(u) => setCurrentUser({ ...currentUser, ...u, must_change_password: false })}
+        />
+      );
+    }
+    if (view.page !== "client_portal") {
+      setView({ page: "client_portal" });
+      return null;
+    }
+    return <ClientPortal />;
+  }
+
+  const isAdmin = currentUser?.role === "admin";
+  if (view.page === "client_portal" || (view.page === "view_as" && !isAdmin)) {
+    setView({ page: "home" });
+    return null;
+  }
+  // Admin "View as Client": the client's exact view, admin session unchanged.
+  if (view.page === "view_as") {
+    return (
+      <ClientPortal
+        viewAsCode={view.clientCode}
+        onExit={() => { setRichContext(""); setView({ page: "home" }); }}
+      />
+    );
   }
 
   const basicContext = (() => {
@@ -245,6 +283,7 @@ export default function App() {
           setView({ page: "client", clientName: client.name });
         }}
         onOpenWhale={() => setView({ page: "whale_sops" })}
+        onViewAsClient={isAdmin ? (code) => setView({ page: "view_as", clientCode: code }) : undefined}
       />
     </>
   );

@@ -54,6 +54,8 @@ import sheets_client
 # policy is default-deny rather than a path allowlist.
 import access_control
 import otp_auth
+# Client portal accounts (Phase 1: email + password); see its docstring.
+import client_accounts
 
 load_dotenv()
 
@@ -165,6 +167,22 @@ async def require_auth(request: Request, call_next):
     if kind == "public":
         return await call_next(request)
 
+    # ── Client-portal sessions, in BOTH modes ────────────────────
+    # Checked before the legacy branch below, which lets any valid session
+    # token through unscoped. A client may reach /api/portal/* only (the
+    # handler there fixes the client from the session, never from the URL),
+    # and nothing at all until the first password has been changed.
+    early = otp_auth.verify_session_token(extract_bearer(request) or "")
+    if early and early["role"] == "client":
+        request.state.user = early
+        if not path.startswith("/api/portal/"):
+            return JSONResponse({"error": "forbidden",
+                                 "message": "Not available to client accounts."}, status_code=403)
+        if early.get("must_change_password"):
+            return JSONResponse({"error": "password_change_required",
+                                 "message": "Change your password to continue."}, status_code=403)
+        return await call_next(request)
+
     if not otp_auth.enabled():
         # ── Legacy mode ──────────────────────────────────────────
         if NO_AUTH_CONFIGURED:
@@ -273,6 +291,51 @@ async def auth_verify_otp(req: dict):
     if not token:
         return JSONResponse(result, status_code=401)
     return result
+
+
+def _request_ip(request: Request) -> str:
+    # nginx sets X-Real-IP to $remote_addr, overwriting anything the client sent.
+    return (request.headers.get("x-real-ip")
+            or (request.client.host if request.client else "") or "?")
+
+
+def _client_login_user(acc: dict) -> dict:
+    return {"email": acc["email"], "name": acc.get("name"), "role": "client", "team": None,
+            "teams": [], "client_code": acc.get("client_code"), "firm_name": acc.get("firm_name"),
+            "must_change_password": not acc.get("password_changed")}
+
+
+@app.post("/api/auth/client-login")
+async def auth_client_login(request: Request, req: dict = None):
+    """Client portal sign-in (Phase 1): email + password, no OTP. Staff keep
+    the OTP flow; a staff email never matches a client account."""
+    body = req or {}
+    acc, err = await asyncio.to_thread(
+        client_accounts.authenticate, body.get("email") or "", body.get("password") or "",
+        _request_ip(request))
+    if not acc:
+        return JSONResponse({"status": "error", "message": err}, status_code=401)
+    token = otp_auth.issue_session_token(acc["email"], client_pwv=acc["pwv"])
+    return {"status": "success", "token": token, "user": _client_login_user(acc),
+            "mustChangePassword": not acc.get("password_changed"),
+            "expiresInSecs": otp_auth.CLIENT_SESSION_TTL_DAYS * 24 * 3600}
+
+
+@app.post("/api/auth/change-password")
+async def auth_change_password(request: Request, req: dict = None):
+    """Client accounts: {current_password, new_password}. Ends every other
+    session for the account and returns a fresh token."""
+    user = otp_auth.verify_session_token(extract_bearer(request) or "")
+    if not user or user["role"] != "client":
+        return JSONResponse({"status": "error", "message": "Sign in first."}, status_code=401)
+    body = req or {}
+    acc, err = await asyncio.to_thread(
+        client_accounts.change_password, user["email"], body.get("current_password") or "",
+        body.get("new_password") or "")
+    if not acc:
+        return JSONResponse({"status": "error", "message": err}, status_code=400)
+    token = otp_auth.issue_session_token(acc["email"], client_pwv=acc["pwv"])
+    return {"status": "success", "token": token, "user": _client_login_user(acc)}
 
 
 @app.get("/api/auth/me")
@@ -9563,6 +9626,226 @@ async def _client_data(
           f"parent={parent_team} sidConfigured={sid_present} eodRows={len(eod_rows)} eodError={eod_error}")
     cache_set(cache_key, result)
     return result
+
+
+# ── Client portal (Phase 1) ──────────────────────────────────────
+# What a client sees: their own client only, picked by the 3-letter code on
+# the SESSION (never from the URL), with no staff names, per-preparer hours,
+# non-billable/internal hours or internal notes. /api/client/{name}/* is NOT
+# opened to clients: its payload lists every preparer with their hours and
+# the EOD notes. Admins see the same payload through "View as Client".
+_PORTAL_PERIODS = ("weekly", "monthly")
+
+
+def _portal_client_entry(code: str) -> tuple[str | None, dict | None]:
+    """The TEAM_CLIENTS entry for a client code. Atlas entries carry the code
+    (atlas.code); legacy entries are named "GFA" or "GFA-Go Figure …", or list
+    the code in tsMatch. Most specific match first."""
+    code = (code or "").strip().upper()
+    if not code:
+        return None, None
+    entries = [(t, c) for t in TEAM_ORDER for c in (TEAM_CLIENTS.get(t) or [])]
+    passes = (
+        lambda c: ((c.get("atlas") or {}).get("code") or "").upper() == code,
+        lambda c: re.match(rf"^{re.escape(code)}\s*-", (c.get("name") or "").strip().upper()),
+        lambda c: (c.get("name") or "").strip().upper() == code,
+        lambda c: code in [(t or "").strip().upper() for t in (c.get("tsMatch") or [])],
+    )
+    for test in passes:
+        for t, c in entries:
+            if test(c):
+                return t, c
+    return None, None
+
+
+def _portal_clients() -> list[dict]:
+    """Every client with a code, for the admin "View as Client" picker."""
+    out, seen = [], set()
+    for t in TEAM_ORDER:
+        for c in TEAM_CLIENTS.get(t) or []:
+            name = (c.get("name") or "").strip()
+            code = ((c.get("atlas") or {}).get("code") or "").upper()
+            if not code:
+                m = re.match(r"^([A-Z0-9]{2,6})\s*-", name)
+                code = m.group(1) if m else (name.upper() if re.fullmatch(r"[A-Z0-9]{2,6}", name) else "")
+            if code and code not in seen:
+                seen.add(code)
+                out.append({"code": code, "name": name, "team": t,
+                            "teamLabel": (TEAM_LETTER_MAP.get(t) or {}).get("label", t)})
+    return sorted(out, key=lambda x: x["name"].lower())
+
+
+def _portal_open_questions(client_name: str) -> dict:
+    """Open questions (Delays tab: open + in progress) with how long each has
+    been waiting. Question text, dates, status and age only."""
+    try:
+        team_id, client_key = _find_team_for_client(client_name)
+        if not team_id or not client_key:
+            return {"available": False, "items": [], "count": 0}
+        d = _build_team_delays(team_id, None, client_key)
+    except Exception as e:
+        print(f"[portal] open questions for {client_name!r} failed: {type(e).__name__}: {e}")
+        return {"available": False, "items": [], "count": 0}
+    items = []
+    for sec in d.get("clients") or []:
+        for q in sec.get("open_all_dates") or []:
+            items.append({"question": (q.get("question") or "")[:500],
+                          "postedOn": q.get("date_posted_iso") or q.get("date_posted"),
+                          "daysPending": q.get("days_aging"),
+                          "status": q.get("status")})
+    items.sort(key=lambda x: -(x["daysPending"] if isinstance(x["daysPending"], (int, float)) else 0))
+    return {"available": not d.get("error"), "items": items, "count": len(items),
+            "oldestDays": max([i["daysPending"] for i in items
+                               if isinstance(i["daysPending"], (int, float))] or [0])}
+
+
+async def _portal_payload(code: str, firm_name: str | None, period: str) -> dict:
+    team_id, entry = _portal_client_entry(code)
+    if not entry:
+        return {"clientCode": code, "firmName": firm_name, "error": "client_not_found",
+                "message": f"No client with code {code} is configured."}
+    name = entry["name"]
+    data = await _client_data(name, period)
+    s = data.get("summary") or {}
+    start, as_of = s.get("periodStart"), s.get("asOf") or datetime.now().strftime("%Y-%m-%d")
+    end = s.get("periodEnd") or as_of
+    # Daily billable hours on this client for the progress chart.
+    daily: dict[str, float] = {}
+    if start:
+        rows = await asyncio.to_thread(get_cached_rows, start, min(as_of, end))
+        is_client = client_customer_matcher(name)
+        for r in rows:
+            if r.get("billable") and is_client(r.get("customer") or ""):
+                d = (r.get("date") or "")[:10]
+                daily[d] = daily.get(d, 0.0) + float(r.get("hours") or 0)
+    progress, cum = [], 0.0
+    target = float(s.get("targetHours") or 0)
+    if start:
+        cur, last = datetime.strptime(start, "%Y-%m-%d"), datetime.strptime(end, "%Y-%m-%d")
+        wd_total = max(int(s.get("workingDaysTotal") or 0), 1)
+        wd = 0
+        today_d = datetime.strptime(as_of, "%Y-%m-%d")
+        while cur <= last:
+            key = cur.strftime("%Y-%m-%d")
+            if cur.weekday() < 5:
+                wd += 1
+            point = {"date": key, "committed": round(target * min(wd, wd_total) / wd_total, 1)}
+            if cur <= today_d:
+                cum += daily.get(key, 0.0)
+                point["actual"] = round(cum, 1)
+            progress.append(point)
+            cur += timedelta(days=1)
+    questions = await asyncio.to_thread(_portal_open_questions, name)
+    aging = data.get("delaysAgeSummary") or {}
+    return {
+        "clientCode": code,
+        "firmName": firm_name or re.sub(r"^[A-Z0-9]{2,6}\s*-\s*", "", name),
+        "clientName": name,
+        "period": period,
+        "periodLabel": data.get("period"),
+        "periodStart": start, "periodEnd": end, "asOf": as_of,
+        "hours": {
+            "committedMonthly": s.get("estHrsMonthly"),
+            "committedForPeriod": s.get("targetHours"),
+            "actual": round(float(s.get("totalBillable") or 0), 1),
+            "pctOfCommitment": s.get("targetUtilPct"),
+            "workingDaysTotal": s.get("workingDaysTotal"),
+            "workingDaysElapsed": s.get("workingDaysElapsed"),
+        },
+        "progress": progress,
+        "openQuestions": questions,
+        "delays": {
+            "available": bool(data.get("hasEodSheet")) and not data.get("eodError"),
+            "open": aging.get("totalOpen", 0),
+            "oldestDays": aging.get("oldestDays", 0),
+            "byAge": {k: aging.get(k, 0) for k in ("today", "1to2days", "3to7days", "8plusDays")},
+        },
+        # No task-queue source is wired to the dashboard yet.
+        "tasksInQueue": {"available": False, "count": None},
+    }
+
+
+@app.get("/api/portal/summary")
+async def portal_summary(request: Request, period: str = "monthly"):
+    """The signed-in client's own dashboard. The client comes from the
+    session; there is no client parameter to tamper with."""
+    user = getattr(request.state, "user", None)
+    if not user or user.get("role") != "client":
+        return JSONResponse({"error": "forbidden", "message": "Client accounts only. "
+                             "Admins: use View as Client."}, status_code=403)
+    if period not in _PORTAL_PERIODS:
+        period = "monthly"
+    return await _portal_payload(user["client_code"], user.get("firm_name"), period)
+
+
+def _admin_actor(request: Request) -> str:
+    u = getattr(request.state, "user", None)
+    return (u or {}).get("email") or "shared-password session"
+
+
+@app.get("/api/admin/view-as")
+def admin_view_as_list():
+    """Clients an admin can view as (code + name)."""
+    return {"clients": _portal_clients()}
+
+
+@app.get("/api/admin/view-as/{client_code}")
+async def admin_view_as(client_code: str, request: Request, period: str = "monthly"):
+    """Admin impersonation, read-only: exactly the payload the client would
+    get. The admin's session is unchanged. Every call is audit-logged."""
+    code = (client_code or "").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9]{2,6}", code):
+        return JSONResponse({"error": "bad_code"}, status_code=400)
+    if period not in _PORTAL_PERIODS:
+        period = "monthly"
+    client_accounts.audit("view_as_client", by=_admin_actor(request), client_code=code,
+                          period=period, ip=_request_ip(request))
+    firm = next((a.get("firm_name") for a in client_accounts.list_accounts()
+                 if a.get("client_code") == code and a.get("firm_name")), None)
+    return {**await _portal_payload(code, firm, period), "viewAs": True}
+
+
+@app.get("/api/admin/client-accounts")
+def admin_client_accounts():
+    """Client accounts (no password hashes), portal switch, recent audit."""
+    return {"portal_enabled": client_accounts.enabled(),
+            "accounts": client_accounts.list_accounts(),
+            "recent_audit": client_accounts.recent_audit(100)}
+
+
+@app.post("/api/admin/client-accounts")
+def admin_client_accounts_create(request: Request, req: dict = None):
+    """Create a client account, or reset its password with "reset": true.
+    Body: {email, client_code, name, firm_name, mfa_required?}. Returns the
+    generated first password ONCE; only its hash is kept. The client must
+    change it at first sign-in."""
+    body = req or {}
+    code = (body.get("client_code") or "").strip().upper()
+    if not body.get("reset") and code and not _portal_client_entry(code)[1]:
+        return JSONResponse({"error": f"No client with code {code} is configured."}, status_code=400)
+    staff = {e for e in access_control.effective_access()} | set(access_control.USER_ACCESS)
+    acc, pw, err = client_accounts.create_or_reset(
+        body.get("email") or "", client_code=code, name=body.get("name"),
+        firm_name=body.get("firm_name"),
+        mfa_required=body.get("mfa_required") if "mfa_required" in body else None,
+        by=_admin_actor(request), reset=bool(body.get("reset")), staff_emails=staff)
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    return {"ok": True, "account": acc, "one_time_password": pw,
+            "portal_enabled": client_accounts.enabled(),
+            "note": "Shown once. Send it to the user over a different channel than the email "
+                    "address; they must change it at first sign-in."}
+
+
+@app.post("/api/admin/client-accounts/disable")
+def admin_client_accounts_disable(request: Request, req: dict = None):
+    """{email, disabled: true|false}. Disabling ends the account's sessions."""
+    body = req or {}
+    acc = client_accounts.set_disabled(body.get("email") or "", body.get("disabled", True),
+                                       _admin_actor(request))
+    if not acc:
+        return JSONResponse({"error": "no such account"}, status_code=404)
+    return {"ok": True, "account": acc}
 
 
 @app.get("/api/debug/unmapped-clients")

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { TEAMS as STATIC_TEAMS, C, API_BASE, authFetch, clearToken } from "../config";
+import ViewAsClientMenu from "../components/ViewAsClientMenu";
 import { LiveIndicator, useAutoRefresh } from "../components/LiveIndicator";
 
 const API = API_BASE;
@@ -49,7 +50,7 @@ const today = new Date().toLocaleDateString("en-US", {
   day: "numeric",
 });
 
-function Header({ onOpenWhale }) {
+function Header({ onOpenWhale, onViewAsClient }) {
   function signOut() {
     clearToken();
     if (typeof window !== "undefined") window.location.reload();
@@ -75,6 +76,8 @@ function Header({ onOpenWhale }) {
         </div>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+        {/* Admin-only: App passes onViewAsClient only for admin sessions. */}
+        {onViewAsClient && <ViewAsClientMenu onSelect={onViewAsClient} />}
         {onOpenWhale && (
           <button
             onClick={onOpenWhale}
@@ -697,12 +700,12 @@ function ClientTab({ onSelectClient }) {
   );
 }
 
-export default function Home({ onSelectTeam, onSelectClient, onOpenWhale }) {
+export default function Home({ onSelectTeam, onSelectClient, onOpenWhale, onViewAsClient }) {
   const [tab, setTab] = useState("team");
 
   return (
     <div style={{ minHeight: "100vh", background: C.bg, display: "flex", flexDirection: "column" }}>
-      <Header onOpenWhale={onOpenWhale} />
+      <Header onOpenWhale={onOpenWhale} onViewAsClient={onViewAsClient} />
 
       <div style={{ padding: "28px 32px", flex: 1 }}>
         {/* Tab toggle */}

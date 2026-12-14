@@ -24,6 +24,12 @@ export default function LoginPage({ onLogin }) {
   const [notice, setNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  // "team" = staff OTP sign-in (unchanged); "client" = client portal password.
+  // A toggle, not auto-detect by email: detecting would tell anyone typing an
+  // address whether it is a client account.
+  const [who, setWho] = useState(() =>
+    typeof window !== "undefined" && window.location.pathname.startsWith("/client") ? "client" : "team");
+  const [clientPassword, setClientPassword] = useState("");
   const codeRef = useRef(null);
 
   useEffect(() => {
@@ -98,6 +104,36 @@ export default function LoginPage({ onLogin }) {
         setError(msg);
         return;
       }
+      setToken(data.token);
+      if (onLogin) onLogin(data.user);
+      else window.location.reload();
+    } catch {
+      setError("Could not reach the server.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function submitClientLogin(e) {
+    e.preventDefault();
+    if (!email.trim() || !email.includes("@") || !clientPassword) {
+      setError("Enter your email and password.");
+      return;
+    }
+    setError("");
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/client-login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), password: clientPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.token) {
+        setError(data?.message || "Invalid email or password.");
+        return;
+      }
+      setClientPassword("");
       setToken(data.token);
       if (onLogin) onLogin(data.user);
       else window.location.reload();
@@ -211,15 +247,59 @@ export default function LoginPage({ onLogin }) {
             MoneyPenny Dashboard
           </div>
         </div>
+        <div style={{ display: "flex", gap: 4, background: C.surface, borderRadius: 8, padding: 3, marginBottom: 16, border: `1px solid ${C.border}` }}>
+          {[["team", "Team login"], ["client", "Client login"]].map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => { setWho(k); setError(""); setStep("email"); setCode(""); setNotice(""); }}
+              style={{
+                flex: 1, padding: "7px 10px", borderRadius: 6, border: "none", cursor: "pointer",
+                fontSize: 13, fontWeight: 600,
+                background: who === k ? BRAND_ORANGE : "transparent",
+                color: who === k ? "#fff" : C.sec,
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <div style={{ fontSize: 13, color: C.sec, marginBottom: 22 }}>
-          {step === "email" ? "Sign in with your work email" : "Enter the code we emailed you"}
+          {who === "client"
+            ? "Sign in with your email and password"
+            : step === "email" ? "Sign in with your work email" : "Enter the code we emailed you"}
         </div>
 
-        {mode === null && (
+        {who === "client" && (
+          <form onSubmit={submitClientLogin}>
+            <label style={{ fontSize: 12, color: C.muted }}>Email</label>
+            <input
+              style={{ ...input, marginTop: 6, marginBottom: 12 }}
+              type="email"
+              autoComplete="username"
+              autoFocus
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <label style={{ fontSize: 12, color: C.muted }}>Password</label>
+            <input
+              style={{ ...input, marginTop: 6 }}
+              type="password"
+              autoComplete="current-password"
+              value={clientPassword}
+              onChange={(e) => setClientPassword(e.target.value)}
+            />
+            <button type="submit" style={button} disabled={submitting}>
+              {submitting ? "Signing in…" : "Sign in"}
+            </button>
+          </form>
+        )}
+
+        {who === "team" && mode === null && (
           <div style={{ fontSize: 13, color: C.muted }}>Loading…</div>
         )}
 
-        {mode !== null && step === "email" && (
+        {who === "team" && mode !== null && step === "email" && (
           <form onSubmit={requestCode}>
             <label style={{ fontSize: 12, color: C.muted }}>Work email</label>
             <input
@@ -237,7 +317,7 @@ export default function LoginPage({ onLogin }) {
           </form>
         )}
 
-        {mode !== null && step === "code" && (
+        {who === "team" && mode !== null && step === "code" && (
           <form onSubmit={verifyCode}>
             {notice && (
               <div
@@ -318,7 +398,7 @@ export default function LoginPage({ onLogin }) {
         )}
 
         {/* Legacy password form, only while the server still accepts it. */}
-        {mode === "otp_optional" && (
+        {who === "team" && mode === "otp_optional" && (
           <details style={{ marginTop: 20 }}>
             <summary style={{ fontSize: 12, color: C.muted, cursor: "pointer" }}>
               Use the shared password instead

@@ -42,6 +42,12 @@ export function readViewFromUrl(search) {
     const params = new URLSearchParams(
       typeof search === "string" ? search : window.location.search
     );
+    // Path-based screens (nginx serves index.html for any path).
+    const path = typeof search === "string" ? "" : window.location.pathname || "";
+    const viewAs = /^\/admin\/view-as\/([A-Za-z0-9]{2,6})\/?$/.exec(path);
+    if (viewAs) return { page: "view_as", clientCode: viewAs[1].toUpperCase() };
+    if (/^\/client-view\/?$/.test(path)) return { page: "client_portal" };
+
     const view = (params.get("view") || "").trim().toLowerCase();
     const periodParam = (params.get("period") || "").trim().toLowerCase();
     const period = PERIOD_IN[periodParam]; // undefined when absent/unknown
@@ -104,10 +110,16 @@ export function viewToSearch(view) {
  * Point the address bar at `view` without adding a history entry, so the Back
  * button still leaves the dashboard instead of walking back through clicks.
  */
+export function viewToPath(view) {
+  if (view?.page === "view_as" && view.clientCode) return `/admin/view-as/${view.clientCode}`;
+  if (view?.page === "client_portal") return "/client-view";
+  return "/";
+}
+
 export function syncUrlToView(view) {
   try {
     const search = viewToSearch(view);
-    const next = `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`;
+    const next = `${viewToPath(view)}${search ? `?${search}` : ""}${window.location.hash}`;
     const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     if (next !== current) {
       window.history.replaceState(null, "", next);

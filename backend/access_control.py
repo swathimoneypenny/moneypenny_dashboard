@@ -4,6 +4,9 @@ Every email maps to exactly one of:
   role='admin'       → all teams, plus the team switcher and admin endpoints
   role='team_lead'   → their team only
   role='team_member' → their team only
+  role='client'      → one client's portal (/api/portal/*) only. Not listed
+                       here: client accounts live on the server, see
+                       client_accounts.py, because this repo is public.
 
 Team leads and team members currently have identical permissions within their
 team (user requirement, 2026-08).
@@ -32,6 +35,8 @@ exposing it — the failure mode is a 403 to fix, not a data leak to discover.
 from __future__ import annotations
 
 import re
+
+import client_accounts
 
 # ── Email → role + team ───────────────────────────────────────────
 # Matching is case-insensitive; input is normalized to lowercase.
@@ -209,11 +214,27 @@ def effective_access() -> dict:
     return out
 
 
+def _client_access(email: str) -> dict | None:
+    """A client-portal account (client_accounts.py), shaped like a whitelist
+    entry. role='client', no team: the middleware confines it to /api/portal/."""
+    acc = client_accounts.get(email)
+    if not acc or acc.get("role") != "client":
+        return None
+    return {"role": "client", "team": None, "teams": [], "name": acc.get("name") or email,
+            "client_code": acc.get("client_code"), "firm_name": acc.get("firm_name"),
+            "password_changed": bool(acc.get("password_changed")),
+            "disabled": bool(acc.get("disabled")), "pwv": int(acc.get("pwv") or 0),
+            "mfa_required": bool(acc.get("mfa_required"))}
+
+
 def get_user_access(email: str) -> dict | None:
     email = normalize_email(email)
     static = USER_ACCESS.get(email)
     if static and static.get("role") == "admin":
         return _with_teams(static)
+    client = _client_access(email)
+    if client:
+        return client
     if _synced is not None:
         return _synced.get(email)
     return _with_teams(static) if static else None
@@ -232,6 +253,28 @@ def is_authorized(email: str) -> bool:
 def is_admin(email: str) -> bool:
     access = get_user_access(email)
     return bool(access and access["role"] == "admin")
+
+
+def is_client(email: str) -> bool:
+    access = get_user_access(email)
+    return bool(access and access["role"] == "client")
+
+
+def get_client_code(email: str) -> str | None:
+    access = get_user_access(email)
+    return access.get("client_code") if access and access["role"] == "client" else None
+
+
+def can_access_client(email: str, client_code: str) -> bool:
+    """Client accounts: only their own code. Admins: any. Staff: not through
+    the portal (they use the team/client dashboards)."""
+    access = get_user_access(email)
+    if not access:
+        return False
+    if access["role"] == "admin":
+        return True
+    return (access["role"] == "client" and not access.get("disabled")
+            and (client_code or "").strip().upper() == (access.get("client_code") or "").upper())
 
 
 def get_user_team(email: str) -> str | None:
