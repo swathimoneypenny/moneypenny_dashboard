@@ -1283,6 +1283,12 @@ ${Object.entries(staffObj).map(([name, v]) => {
     [agingChart],
   );
   const [selectedDay, setSelectedDay] = useState(null);
+  // Stable: DelayDetailModal refetches whenever urlFor changes, and this
+  // page re-renders every second (live clock).
+  const delaysUrlFor = useCallback(
+    (iso) => portalUrl("delays", `date=${encodeURIComponent(iso)}`),
+    [portalUrl],
+  );
   // onClick on individual <Bar> in a stacked chart fires only when the small
   // colored segment is hit and Recharts intermittently drops the event near
   // segment borders. Parent <BarChart> uses the chart's hit-test against the
@@ -1703,7 +1709,11 @@ ${Object.entries(staffObj).map(([name, v]) => {
                 <LineChart
                   data={trendChart}
                   onClick={(e) => {
-                    const p = e?.activePayload?.[0]?.payload?._point;
+                    // Recharts 3 no longer puts activePayload on the chart
+                    // click event; fall back to the hovered index.
+                    const idx = Number(e?.activeTooltipIndex ?? e?.activeIndex);
+                    const p = e?.activePayload?.[0]?.payload?._point
+                      ?? (Number.isInteger(idx) ? trendChart[idx]?._point : undefined);
                     if (p) setMonthModal({ open: true, point: p });
                   }}
                   style={{ cursor: "pointer" }}
@@ -1883,7 +1893,7 @@ ${Object.entries(staffObj).map(([name, v]) => {
       <DelayDetailModal
         day={selectedDay}
         clientName={clientName}
-        urlFor={portal ? (iso) => portalUrl("delays", `date=${encodeURIComponent(iso)}`) : undefined}
+        urlFor={portal ? delaysUrlFor : undefined}
         onClose={() => setSelectedDay(null)}
       />
       {kpiModal.open && (() => {

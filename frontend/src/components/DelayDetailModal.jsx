@@ -240,7 +240,7 @@ function ClientSection({ section, date }) {
       >
         <span>🏢 {section.client_name}</span>
         <span style={{ fontSize: 11, color: C.muted, fontWeight: 500, fontFamily: "'DM Mono', monospace" }}>
-          gid {section.tab_gid} · {delays.length} item{delays.length === 1 ? "" : "s"}
+          {section.tab_gid ? `gid ${section.tab_gid} · ` : ""}{delays.length} item{delays.length === 1 ? "" : "s"}
         </span>
       </div>
       {delays.length === 0 ? (
@@ -450,7 +450,7 @@ export default function DelayDetailModal({ day, teamId, clientName, urlFor, onCl
               {totals.all > 0 && <> · {totals.all} total</>}
             </div>
             <div style={{ fontSize: 12, color: C.muted, fontFamily: "'DM Mono', monospace" }}>
-              {formatHeaderDate(dayDate)} · {selectedClient === "all" ? "All Clients" : selectedClient}
+              {formatHeaderDate(dayDate)} · {selectedClient !== "all" ? selectedClient : urlFor ? clientName : "All Clients"}
             </div>
           </div>
           <button
@@ -677,10 +677,12 @@ export default function DelayDetailModal({ day, teamId, clientName, urlFor, onCl
             ) : (
               <>
                 <strong style={{ color: "#F0B947" }}>No questions or delays tracked for this date.</strong>
+                {!urlFor && (
                 <div style={{ marginTop: 6, color: C.muted, fontSize: 11 }}>
                   All configured Delays tabs returned zero rows for {formatHeaderDate(dayDate)}.
                   If you expected entries, verify the Date column in the team's Delays tab.
                 </div>
+                )}
               </>
             )}
           </div>
