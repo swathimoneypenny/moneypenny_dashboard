@@ -60,7 +60,9 @@
       "weekly_checklist_gid": "1089038000",
       "hidden_clients": [
         "Empower Accounting"
-      ]
+      ],
+      "eod_gid": "1935170437",
+      "eod_gid_reason": "PLACEHOLDER: Soco's BOD/EOD tab, because the old team EOD gid 1280455358 no longer exists in Team F's sheet (team EOD was blank). Replace once Inbamozhi confirms a team tab (Swathi, 2026-12-15)."
     },
     "3cf4ebee-1ea5-4e33-90ee-bcafe304f7f9": {
       "atlas_name": "Team G",
@@ -465,10 +467,11 @@
       "delays": [
         {
           "key": "back office people",
-          "gid": "426401586",
-          "legacy_team": "team_b"
+          "gid": "1236595829",
+          "legacy_team": "team_c"
         }
-      ]
+      ],
+      "tabs_note": "Re-pointed to this team's own sheet by Swathi 2026-12-15 (client moved teams)"
     },
     "2a8b228c-1c52-44ec-913f-b2c889052fa6": {
       "atlas_name": "ESS-Sambrano Services",
@@ -513,10 +516,11 @@
       "delays": [
         {
           "key": "Katy Advisors",
-          "gid": "1349962771",
-          "legacy_team": "team_b"
+          "gid": "1880974181",
+          "legacy_team": "team_c"
         }
-      ]
+      ],
+      "tabs_note": "Re-pointed to this team's own sheet by Swathi 2026-12-15 (client moved teams)"
     },
     "b4159324-da90-4e02-a868-bfb877285953": {
       "atlas_name": "NGL-Neve",
@@ -730,16 +734,17 @@
       "fallback_tz": "EST",
       "bod_eod": {
         "key": "Nisivoccia",
-        "legacy_team": "team_b",
-        "gid": "1774184677"
+        "legacy_team": "team_f",
+        "gid": "1917195651"
       },
       "delays": [
         {
           "key": "Nisivoccia",
-          "gid": "146469907",
-          "legacy_team": "team_b"
+          "gid": "1647588518",
+          "legacy_team": "team_f"
         }
-      ]
+      ],
+      "tabs_note": "Re-pointed to this team's own sheet by Swathi 2026-12-15 (client moved teams)"
     },
     "028bb27f-0168-4116-85b7-258e37d52eab": {
       "atlas_name": "PAL-Pereira Azevedo",
@@ -933,10 +938,11 @@
       "delays": [
         {
           "key": "ollin balance",
-          "gid": "213832720",
-          "legacy_team": "team_a"
+          "gid": "503972246",
+          "legacy_team": "team_g"
         }
-      ]
+      ],
+      "tabs_note": "Re-pointed to this team's own sheet by Swathi 2026-12-15 (client moved teams)"
     },
     "b424539d-d821-4f71-868c-2ce8a0d0535b": {
       "atlas_name": "OMR-Oh My ROI",
@@ -1036,10 +1042,11 @@
       "delays": [
         {
           "key": "tax with jones",
-          "gid": "872413982",
-          "legacy_team": "team_m"
+          "gid": "664429921",
+          "legacy_team": "team_g"
         }
-      ]
+      ],
+      "tabs_note": "Re-pointed to this team's own sheet by Swathi 2026-12-15 (client moved teams)"
     },
     "f12d0794-8f97-41b0-b969-33b03b627c66": {
       "atlas_name": "ABS-Accnt Benefits",
@@ -1108,10 +1115,11 @@
       "delays": [
         {
           "key": "core4",
-          "gid": "1733835502",
-          "legacy_team": "team_i"
+          "gid": "1595660653",
+          "legacy_team": "team_n"
         }
-      ]
+      ],
+      "tabs_note": "Re-pointed to this team's own sheet by Swathi 2026-12-15 (client moved teams)"
     },
     "83ac6bf4-4fec-47fc-8cc5-f361e7e15eaa": {
       "atlas_name": "EQC-Equity Champs",
