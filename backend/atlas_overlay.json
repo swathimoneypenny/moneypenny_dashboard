@@ -1276,16 +1276,17 @@
       "fallback_tz": "EST",
       "bod_eod": {
         "key": "CBMS",
-        "legacy_team": "team_b",
-        "gid": "1552758839"
+        "legacy_team": "team_k",
+        "gid": "404360894"
       },
       "delays": [
         {
           "key": "cbms",
-          "gid": "2018676923",
-          "legacy_team": "team_b"
+          "gid": "1371107931",
+          "legacy_team": "team_k"
         }
-      ]
+      ],
+      "tabs_note": "Re-pointed to this team's own sheet by Swathi 2026-12-15 (client moved teams)"
     },
     "d603db1a-e860-4424-9c2a-d24268d1a84a": {
       "atlas_name": "EPA-Empower Accounting",
