@@ -100,7 +100,7 @@ USER_ACCESS: dict[str, dict] = {
     # Moved from Team A 2026-09-29 — Timesheets has her under Hema since
     # 2026-09-28, and she does most of Ollin Balance (now a Team G client).
     "umamaheshwari_e@moneypennyllc.com":     {"role": "team_member", "team": "team_g", "name": "Uma Maheshwari E"},
-    "hema_n@moneypennyllc.com":              {"role": "team_lead",   "team": "team_g", "name": "Hema N"},
+    "hema_n@moneypennyllc.co":               {"role": "team_lead",   "team": "team_g", "name": "Hema N"},  # moved to .co 2026-12-15
     "indra_v@moneypennyllc.com":             {"role": "team_member", "team": "team_g", "name": "Indra V"},
     "amalabharathi_b@moneypennyllc.com":     {"role": "team_member", "team": "team_g", "name": "Amala Bharathi B"},
     "nidishablessy_biju@moneypennyllc.com":  {"role": "team_member", "team": "team_g", "name": "Nidishablessy Biju"},
@@ -113,7 +113,11 @@ USER_ACCESS: dict[str, dict] = {
 
     # === TEAM I ===
     # radhika_s@ removed 2026-09-28 — left MPLLC. Krishna Narayanan is the new Team I TL.
-    "krishna_narayanan@moneypennyllc.com":   {"role": "team_lead",   "team": "team_i", "name": "Krishna Narayanan"},
+    # 2026-12-15: email moved to .co. Team stays team_i ON PURPOSE: in this
+    # static (pre-Atlas) list team_a is Kokila's team. Krishna's Atlas "Team A"
+    # is slug team_a in the Atlas tables, which reads team_i's legacy sheets
+    # (atlas_overlay.json), and the Atlas sync assigns him there itself.
+    "krishna_narayanan@moneypennyllc.co":    {"role": "team_lead",   "team": "team_i", "name": "Krishna Narayanan"},
     "jayashree_boopathy@moneypennyllc.com":  {"role": "team_member", "team": "team_i", "name": "Jayashree Boopathy"},
     # Jeevitha Elumalai → Team F and Shivani Mohan → Team N, 2026-09-29 (PDF).
 
@@ -227,16 +231,48 @@ def _client_access(email: str) -> dict | None:
             "mfa_required": bool(acc.get("mfa_required"))}
 
 
+# ── Staff domain migration (.com → .co, started 2026-12) ──────────
+# Staff mailboxes are moving from @moneypennyllc.com to @moneypennyllc.co one
+# person at a time, and USER_ACCESS, Atlas and Timesheets will not all switch
+# on the same day. Both domains belong to MoneyPenny, so the same local part
+# on either domain is the same person: a lookup tries the address as typed,
+# then the same name on the other domain. The OTP still goes to the address
+# the person typed. Client-portal accounts are external addresses and are
+# never aliased. Remove this once every source has moved to .co.
+STAFF_DOMAIN_ALIASES = {
+    "moneypennyllc.com": "moneypennyllc.co",
+    "moneypennyllc.co": "moneypennyllc.com",
+}
+
+
+def staff_email_variants(email: str) -> list[str]:
+    """[email as typed, same local part on the alias domain] (normalized)."""
+    email = normalize_email(email)
+    local, sep, domain = email.rpartition("@")
+    alt = STAFF_DOMAIN_ALIASES.get(domain) if sep else None
+    return [email, f"{local}@{alt}"] if alt and local else [email]
+
+
+def _staff_lookup(table: dict | None, email: str) -> dict | None:
+    if not table:
+        return None
+    for candidate in staff_email_variants(email):
+        entry = table.get(candidate)
+        if entry is not None:
+            return entry
+    return None
+
+
 def get_user_access(email: str) -> dict | None:
     email = normalize_email(email)
-    static = USER_ACCESS.get(email)
+    static = _staff_lookup(USER_ACCESS, email)
     if static and static.get("role") == "admin":
         return _with_teams(static)
     client = _client_access(email)
     if client:
         return client
     if _synced is not None:
-        return _synced.get(email)
+        return _staff_lookup(_synced, email)
     return _with_teams(static) if static else None
 
 
