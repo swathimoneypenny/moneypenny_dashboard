@@ -17,8 +17,10 @@
       "atlas_name": "Team B",
       "slug": "team_b",
       "include": true,
-      "legacy_team": null,
-      "weekly_checklist_gid": null
+      "legacy_team": "team_b",
+      "weekly_checklist_gid": "135187606",
+      "eod_gid": "436865952",
+      "eod_gid_reason": "PLACEHOLDER: Putman Accountancy's BOD/EOD tab, because Team B's sheet has no team-wide EOD tab. Also stops the fallback to GID_TEAM_B ('Nisivoccia new', now a Team F client). Replace once Indra confirms a team tab (Swathi, 2026-12-15)."
     },
     "e7a28758-dfc4-4f90-975d-1dbfbfa35f7e": {
       "atlas_name": "Team C",
@@ -177,7 +179,15 @@
         "entry": "Web Books",
         "how": "exact"
       },
-      "fallback_tz": "EST"
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "Web Books",
+        "legacy_team": "team_b",
+        "gid": "1692392962"
+      },
+      "delays": [],
+      "delays_pending": "Delays tab not wired: its columns are not in the standard order (Date, S.No, File Name, ...). Indra to fix the layout, then wire it.",
+      "tabs_note": "Team B sheet (Indra), wired by Swathi 2026-12-15"
     },
     "e96809fe-0ac2-45f4-8b63-ec2a3a5ee5af": {
       "atlas_name": "DAC-DAA CPA",
@@ -192,16 +202,17 @@
       "fallback_tz": "PST",
       "bod_eod": {
         "key": "DAA CPA",
-        "legacy_team": "team_m",
-        "gid": "800946343"
+        "legacy_team": "team_b",
+        "gid": "1027847246"
       },
       "delays": [
         {
           "key": "daa cpa",
-          "gid": "2126486701",
-          "legacy_team": "team_m"
+          "gid": "774648021",
+          "legacy_team": "team_b"
         }
-      ]
+      ],
+      "tabs_note": "Team B sheet (Indra), wired by Swathi 2026-12-15"
     },
     "d6511bcd-2c67-43c7-a58a-d4a782ec5317": {
       "atlas_name": "Happy Soul",
@@ -216,16 +227,12 @@
       "fallback_tz": "PST",
       "bod_eod": {
         "key": "Happy Soul",
-        "legacy_team": "team_m",
-        "gid": "1869348518"
+        "legacy_team": "team_b",
+        "gid": "1642383221"
       },
-      "delays": [
-        {
-          "key": "happy soul",
-          "gid": "992676495",
-          "legacy_team": "team_m"
-        }
-      ]
+      "delays": [],
+      "delays_pending": "Delays tab not wired: its columns are not in the standard order (Date, S.No, File Name, ...). Indra to fix the layout, then wire it.",
+      "tabs_note": "Team B sheet (Indra), wired by Swathi 2026-12-15"
     },
     "5f6368dd-e7bb-4c74-8e35-5d71bb28219e": {
       "atlas_name": "HSI-Helvetica",
@@ -240,16 +247,17 @@
       "fallback_tz": "PST",
       "bod_eod": {
         "key": "Helvetica",
-        "legacy_team": "team_m",
-        "gid": "529100105"
+        "legacy_team": "team_b",
+        "gid": "93201036"
       },
       "delays": [
         {
-          "key": "helvitica",
-          "gid": "2057092751",
-          "legacy_team": "team_m"
+          "key": "helvetica",
+          "gid": "446964273",
+          "legacy_team": "team_b"
         }
-      ]
+      ],
+      "tabs_note": "Team B sheet (Indra), wired by Swathi 2026-12-15"
     },
     "789a2bb6-087a-4821-a274-61a9915e606a": {
       "atlas_name": "JMC-Manzelli Consulting",
@@ -260,7 +268,20 @@
         "entry": "Manzelli Consulting",
         "how": "exact"
       },
-      "fallback_tz": "EST"
+      "fallback_tz": "EST",
+      "bod_eod": {
+        "key": "Joe Manzelli",
+        "legacy_team": "team_b",
+        "gid": "1988620578"
+      },
+      "delays": [
+        {
+          "key": "manzelli consulting",
+          "gid": "1073778525",
+          "legacy_team": "team_b"
+        }
+      ],
+      "tabs_note": "Team B sheet (Indra), wired by Swathi 2026-12-15"
     },
     "511ee1ae-ce57-44aa-b6af-c9cabfd82779": {
       "atlas_name": "KAF-Kacey Fitzpatrick",
@@ -274,17 +295,13 @@
       "fallback_est_hrs": 0,
       "fallback_tz": "PST",
       "bod_eod": {
-        "key": "Kacey Fitz",
-        "legacy_team": "team_m",
-        "gid": "906864259"
+        "key": "Kacey",
+        "legacy_team": "team_b",
+        "gid": "1092633156"
       },
-      "delays": [
-        {
-          "key": "kacey",
-          "gid": "1881407505",
-          "legacy_team": "team_m"
-        }
-      ]
+      "delays": [],
+      "delays_pending": "Delays tab not wired: its columns are not in the standard order (Date, S.No, File Name, ...). Indra to fix the layout, then wire it.",
+      "tabs_note": "Team B sheet (Indra), wired by Swathi 2026-12-15"
     },
     "9207d2ea-b136-48d2-8a94-dd96e2355173": {
       "atlas_name": "MIM-MALMI",
@@ -296,7 +313,15 @@
         "how": "exact"
       },
       "fallback_est_hrs": 0,
-      "fallback_tz": "PST"
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Micaela Malmi",
+        "legacy_team": "team_b",
+        "gid": "54476282"
+      },
+      "delays": [],
+      "delays_pending": "Delays tab not wired: its columns are not in the standard order (Date, S.No, File Name, ...). Indra to fix the layout, then wire it.",
+      "tabs_note": "Team B sheet (Indra), wired by Swathi 2026-12-15"
     },
     "83b94779-185f-420e-b82b-1275dc8a19e9": {
       "atlas_name": "NPC-Pokorny",
@@ -311,16 +336,17 @@
       "fallback_tz": "PST",
       "bod_eod": {
         "key": "Pokorny",
-        "legacy_team": "team_m",
-        "gid": "1298034951"
+        "legacy_team": "team_b",
+        "gid": "2114489000"
       },
       "delays": [
         {
           "key": "pokorny",
-          "gid": "1265454301",
-          "legacy_team": "team_m"
+          "gid": "1869446338",
+          "legacy_team": "team_b"
         }
-      ]
+      ],
+      "tabs_note": "Team B sheet (Indra), wired by Swathi 2026-12-15"
     },
     "b691a350-6bb4-4e3c-bb34-62e43d275198": {
       "atlas_name": "PAC-Putman Accountancy Corporation",
@@ -331,7 +357,20 @@
         "entry": "Putman Accountancy",
         "how": "keyword 'putmanaccountancy' in name"
       },
-      "fallback_tz": "PST"
+      "fallback_tz": "PST",
+      "bod_eod": {
+        "key": "Putman Accountancy",
+        "legacy_team": "team_b",
+        "gid": "436865952"
+      },
+      "delays": [
+        {
+          "key": "putman accountancy corporation",
+          "gid": "1089553655",
+          "legacy_team": "team_b"
+        }
+      ],
+      "tabs_note": "Team B sheet (Indra), wired by Swathi 2026-12-15"
     },
     "fe6ae30d-d27f-4f76-bdfc-a01cd64d9fe7": {
       "atlas_name": "Shane Butler",
@@ -345,17 +384,18 @@
       "fallback_est_hrs": 0,
       "fallback_tz": "PST",
       "bod_eod": {
-        "key": "Shane Bulter",
-        "legacy_team": "team_m",
-        "gid": "1865555336"
+        "key": "Shane Butler",
+        "legacy_team": "team_b",
+        "gid": "1088963946"
       },
       "delays": [
         {
           "key": "shane butler",
-          "gid": "250473014",
-          "legacy_team": "team_m"
+          "gid": "1110563504",
+          "legacy_team": "team_b"
         }
-      ]
+      ],
+      "tabs_note": "Team B sheet (Indra), wired by Swathi 2026-12-15"
     },
     "35a36b45-5c66-4e54-83a0-a5a8926ac2b0": {
       "atlas_name": "Sybilline Records",
@@ -369,17 +409,18 @@
       "fallback_est_hrs": 0,
       "fallback_tz": "PST",
       "bod_eod": {
-        "key": "Sibyline Record",
-        "legacy_team": "team_m",
-        "gid": "614383760"
+        "key": "Sibylline Records",
+        "legacy_team": "team_b",
+        "gid": "735002953"
       },
       "delays": [
         {
-          "key": "sibylline",
-          "gid": "516412081",
-          "legacy_team": "team_m"
+          "key": "sybilline records",
+          "gid": "1118965940",
+          "legacy_team": "team_b"
         }
-      ]
+      ],
+      "tabs_note": "Team B sheet (Indra), wired by Swathi 2026-12-15"
     },
     "d911502e-15e9-4905-8059-1182166e7e38": {
       "atlas_name": "AFS-Financial Synergy",
