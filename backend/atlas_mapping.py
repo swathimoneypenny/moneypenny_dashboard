@@ -255,6 +255,7 @@ def build(feed: dict, overlay: dict, ts_users: list[dict] | None = None) -> dict
 
         # Members ---------------------------------------------------
         roster, historical, display, details = [], [], [], []
+        excluded = {str(x).strip().lower() for x in tcfg.get("exclude_members") or []}
         leads: list[tuple[dict, dict | None]] = []
         for m in team.get("members") or []:
             role = m.get("role")
@@ -263,6 +264,14 @@ def build(feed: dict, overlay: dict, ts_users: list[dict] | None = None) -> dict
                 if m.get("is_active") and email:
                     out["ACCESS"]["floor_managers"][email] = m.get("name") or email
                 continue   # admins are not team headcount
+            if (email in excluded) or (m.get("id") in excluded):
+                # Overlay exclude_members: hidden from this team's dashboard view
+                # (roster, headcount, hours, sign-in for this team). Atlas keeps them.
+                issue("info", "member_excluded_by_overlay",
+                      f"{m.get('name')} ({email or m.get('id')}) is on {tname} in Atlas but "
+                      f"hidden from the dashboard by the overlay's exclude_members.",
+                      team=slug, member_id=m.get("id"))
+                continue
             user, how = ts.match(m) if ts.available else (None, "none")
             fullname = (user or {}).get("FULLNAME") or ""
             keyword = (fullname or m.get("name") or "").strip().lower()

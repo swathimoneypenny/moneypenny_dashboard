@@ -88,7 +88,11 @@
       "slug": "team_i",
       "include": true,
       "legacy_team": "team_n",
-      "weekly_checklist_gid": "1515770345"
+      "weekly_checklist_gid": "1515770345",
+      "exclude_members": [
+        "kokila_shyam@moneypennyllc.com"
+      ],
+      "exclude_members_reason": "Hidden from Vino's dashboard view only (Swathi, 2026-12-15). Still on Team I in Atlas; leave Atlas untouched."
     },
     "269a74c9-6bb7-4871-b00e-696e1b4efd09": {
       "atlas_name": "Team J",
