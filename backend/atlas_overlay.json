@@ -9,7 +9,9 @@
       "hidden_clients": [
         "Fit Profit",
         "FitProfit"
-      ]
+      ],
+      "eod_gid": "1625384455",
+      "eod_gid_reason": "Team-level EOD tab 'Redmond ' (trailing space). Overrides GID_TEAM_I in .env, which pointed at the stale 'Core4 Delay' tab (Swathi, 2026-12-15)."
     },
     "49558acd-faeb-4a1c-8a6b-4272a027e4f5": {
       "atlas_name": "Team B",

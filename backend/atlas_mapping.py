@@ -344,6 +344,10 @@ def build(feed: dict, overlay: dict, ts_users: list[dict] | None = None) -> dict
         # Team-level dashboard config -------------------------------
         legacy = tcfg.get("legacy_team")
         sheet_id, eod_gid = resolve_legacy_sheet(overlay, legacy)
+        if tcfg.get("eod_gid"):
+            # Team-level override: wins over the legacy sheet's GID_<TEAM> env var
+            # and eod_gid, for teams whose legacy letter's EOD tab is not theirs.
+            eod_gid = str(tcfg["eod_gid"]).strip()
         if not sheet_id:
             issue("warn", "team_no_sheet",
                   f"{tname} has no BOD/EOD spreadsheet configured; its EOD and Delays views "
