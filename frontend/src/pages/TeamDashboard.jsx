@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { C, API_BASE, authFetch } from "../config";
+import { fmtUS } from "../dates";
 import { LiveIndicator, useAutoRefresh, timeAgo, formatTimeIST } from "../components/LiveIndicator";
 import DelayDetailModal from "../components/DelayDetailModal";
 import BarDetailModal from "../components/BarDetailModal";
@@ -227,12 +228,10 @@ function buildAgingChartData(delaysByDay) {
     const dateStr = String(d.date ?? "");
     const dt = dateStr.length >= 10 ? new Date(dateStr) : null;
     const day  = dt && !Number.isNaN(dt.getTime()) ? dt.getDate() : Number(dateStr.slice(-2));
-    const monthLabel = dt ? dt.toLocaleString("default", { month: "short" }) : "";
-    const yr = dt ? dt.getFullYear() : "";
     return {
       day: String(day || dateStr.slice(-2) || ""),
       fullDate: dateStr,
-      fullDateLabel: dt ? `${monthLabel} ${day}, ${yr}` : dateStr,
+      fullDateLabel: fmtUS(dateStr),
       Completed: Number(d.completed) || 0,
       Fresh:     Number(d.fresh)     || 0,
       Aging:     Number(d.aging)     || 0,
@@ -1913,7 +1912,7 @@ ${clients.map((o) => (
                 marginTop: 2,
                 letterSpacing: 0.3,
               }}
-              title={`Working days elapsed in this period (${data.summary.periodStart} → ${data.summary.periodEnd}). Client targets are the fixed monthly figures.`}
+              title={`Working days elapsed in this period (${fmtUS(data.summary.periodStart)} → ${fmtUS(data.summary.periodEnd)}). Client targets are the fixed monthly figures.`}
             >
               Day {data.summary.workingDaysElapsed}/{data.summary.workingDaysTotal} · working days
             </div>

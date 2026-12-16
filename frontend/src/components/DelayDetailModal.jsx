@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { C, authFetch } from "../config";
+import { fmtUS } from "../dates";
 
 // TL-confirmed status palette (2026-06-05):
 //   open        → red    #EF4444
@@ -42,14 +43,10 @@ function ageColor(age, status) {
   return "#F0B947";
 }
 
+// MM/DD/YYYY (North American, Penny 15 Dec).
 function formatHeaderDate(dateStr) {
   if (!dateStr) return "—";
-  const s = String(dateStr);
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-  if (!m) return s;
-  const dt = new Date(`${m[1]}-${m[2]}-${m[3]}T00:00:00`);
-  if (Number.isNaN(dt.getTime())) return s;
-  return dt.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  return fmtUS(dateStr);
 }
 
 const SHOW_MORE_THRESHOLD = 200;
@@ -170,8 +167,8 @@ function DelayCard({ d }) {
       )}
 
       <div style={{ fontSize: 11, color: C.muted, marginBottom: 10, fontFamily: "'DM Mono', monospace" }}>
-        Posted: {d.date_posted || "—"}
-        {d.close_date && <> · Closed: {d.close_date}</>}
+        Posted: {fmtUS(d.date_posted) || "—"}
+        {d.close_date && <> · Closed: {fmtUS(d.close_date)}</>}
       </div>
 
       <div style={{ marginBottom: 10 }}>

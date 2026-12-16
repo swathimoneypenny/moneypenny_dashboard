@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { C, authFetch } from "../config";
+import { fmtUS, fmtUSRange } from "../dates";
 import { LiveIndicator, useAutoRefresh, timeAgo, formatTimeIST } from "../components/LiveIndicator";
 import BarDetailModal from "../components/BarDetailModal";
 import SimpleBreakdownModal from "../components/SimpleBreakdownModal";
@@ -1134,7 +1135,7 @@ function RecentWorkSection({ rows, loading, acctFilter, setAcctFilter, expandedR
                     style={{ background: baseBg, cursor: isLong ? "pointer" : "default", transition: "background 0.12s" }}
                   >
                     <td style={{ padding: "10px 14px", fontSize: 12, color: "rgba(255,255,255,0.75)", fontFamily: "'DM Mono', monospace", whiteSpace: "nowrap", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
-                      {r.date || "—"}
+                      {fmtUS(r.date) || "—"}
                     </td>
                     <td style={{ padding: "10px 14px", fontSize: 12, color: "#FFFFFF", fontWeight: 500, borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
                       {r.client || "—"}
@@ -1325,7 +1326,7 @@ ${lines.join("\n")}`;
   }, [data]);
 
   const periodLabel = period === "custom"
-    ? (data?.period || `${customRange.from} – ${customRange.to}`)
+    ? (data?.period || fmtUSRange(customRange.from, customRange.to))
     : (PERIODS.find((p) => p.key === period)?.label ?? "");
   const name        = data?.name ?? employeeName;
   const teamLabel   = data?.team_name ?? teamName;
@@ -1588,7 +1589,7 @@ ${lines.join("\n")}`;
                 marginTop: 2,
                 letterSpacing: 0.3,
               }}
-              title={`Working days elapsed in this period (${data.periodStart} → ${data.periodEnd}). The target covers the whole period.`}
+              title={`Working days elapsed in this period (${fmtUS(data.periodStart)} → ${fmtUS(data.periodEnd)}). The target covers the whole period.`}
             >
               Day {data.workingDaysElapsed}/{data.workingDaysTotal} working days · target {(data.committedHours ?? 0).toFixed(2)}h
             </div>

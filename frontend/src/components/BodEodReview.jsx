@@ -4,6 +4,7 @@ import {
   Tooltip, ResponsiveContainer, Legend, Cell, ReferenceLine, LabelList,
 } from "recharts";
 import { authFetch, C } from "../config";
+import { fmtUS } from "../dates";
 import { clickedDatum } from "../chartClick";
 
 // Per-client BOD vs EOD comparison dashboard. Data source: backend
@@ -41,7 +42,7 @@ export default function BodEodReview({ teamId, sourceUrl }) {
   const [customStart, setCustomStart]       = useState("");
   const [customEnd, setCustomEnd]           = useState("");
   const [modal, setModal]                   = useState({ open: false, type: null, data: null });
-  const [activeCategory, setActiveCategory] = useState("monthly"); // monthly | daily | weekly | special
+  const [activeCategory, setActiveCategory] = useState("daily");   // daily | weekly | special
   const [showRawSheet, setShowRawSheet]     = useState(false);     // Team T: raw daily sheet collapsed by default
 
   async function load() {
@@ -407,13 +408,14 @@ export default function BodEodReview({ teamId, sourceUrl }) {
               style={{ cursor: "pointer" }}
             >
               <CartesianGrid stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="date" tick={{ fill: C.sec, fontSize: 10, fontWeight: 700 }} height={40}
+              <XAxis dataKey="date" tickFormatter={fmtUS} tick={{ fill: C.sec, fontSize: 10, fontWeight: 700 }} height={40}
                 label={{ value: "Date", position: "insideBottom", offset: -2, fill: C.muted, fontSize: 11, fontWeight: 700 }} />
               <YAxis tick={{ fill: C.muted, fontSize: 10, fontWeight: 700 }} tickFormatter={(v) => `${v}h`}
                 label={{ value: "Hours", angle: -90, position: "insideLeft", fill: C.muted, fontSize: 11, fontWeight: 700 }} />
               <Tooltip
                 cursor={{ stroke: ORANGE, strokeWidth: 1, strokeDasharray: "3 3" }}
                 contentStyle={tooltipStyle()}
+                labelFormatter={fmtUS}
                 formatter={(v, n) => {
                   const num = Number(v) || 0;
                   if (n === "Difference (Cumulative)") {
@@ -805,7 +807,7 @@ function TeamTVisual({ grid, visibleDates, showRawSheet, setShowRawSheet }) {
                   background: `${color}1A`, border: `2px solid ${color}`,
                   borderRadius: 10, padding: 14, textAlign: "center",
                 }}>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: C.pri }}>{d.date}</div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: C.pri }}>{fmtUS(d.date)}</div>
                   <div style={{ fontSize: 10, color: C.muted, fontWeight: 700 }}>{teamTDayName(d.date)}</div>
                   <div style={{ fontSize: 30, margin: "8px 0 2px", lineHeight: 1 }}>{teamTStatusEmoji(d.eodStatus)}</div>
                   <div style={{ fontSize: 10, fontWeight: 800, color, textTransform: "uppercase", letterSpacing: 0.4 }}>
@@ -835,7 +837,7 @@ function TeamTVisual({ grid, visibleDates, showRawSheet, setShowRawSheet }) {
           <ResponsiveContainer width="100%" height={400}>
             <BarChart data={days} margin={{ top: 20, right: 30, left: 30, bottom: 64 }}>
               <CartesianGrid stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="date" tick={{ fill: C.sec, fontSize: 10, fontWeight: 700 }} angle={-45} textAnchor="end" height={72} interval={0}
+              <XAxis dataKey="date" tickFormatter={fmtUS} tick={{ fill: C.sec, fontSize: 10, fontWeight: 700 }} angle={-45} textAnchor="end" height={72} interval={0}
                 label={{ value: "Date", position: "insideBottom", offset: -2, fill: C.muted, fontSize: 11, fontWeight: 700 }} />
               <YAxis tick={{ fill: C.muted, fontSize: 10, fontWeight: 700 }} allowDecimals={false}
                 label={{ value: "Number of Tasks", angle: -90, position: "insideLeft", fill: C.muted, fontSize: 11, fontWeight: 700, style: { textAnchor: "middle" } }} />
@@ -1104,9 +1106,9 @@ function DetailModal({ modal, onClose }) {
   const d = modal.data || {};
   const title = (() => {
     if (modal.type === "kpi")      return `${d.which === "committed" ? "💼 Committed" : d.which === "booked" ? "💰 Booked" : "⚖️ Variance"} · ${periodLabel(d.period)}`;
-    if (modal.type === "day")      return `📅 ${d.date}`;
-    if (modal.type === "category") return `🔄 ${d.category} · ${d.date}`;
-    if (modal.type === "stage")    return `📊 ${d.stage} · ${d.date}`;
+    if (modal.type === "day")      return `📅 ${fmtUS(d.date)}`;
+    if (modal.type === "category") return `🔄 ${d.category} · ${fmtUS(d.date)}`;
+    if (modal.type === "stage")    return `📊 ${d.stage} · ${fmtUS(d.date)}`;
     return "Details";
   })();
   const accent = (() => {
@@ -1281,7 +1283,7 @@ function DayRow({ entry, which }) {
       display: "flex", justifyContent: "space-between", alignItems: "center",
       padding: "8px 10px", background: "rgba(255,255,255,0.04)", borderRadius: 6,
     }}>
-      <span style={{ fontSize: 12, fontWeight: 700, color: C.pri }}>{entry.date}</span>
+      <span style={{ fontSize: 12, fontWeight: 700, color: C.pri }}>{fmtUS(entry.date)}</span>
       <span style={{ fontSize: 13, fontWeight: 800, color, fontFamily: "'DM Mono', monospace" }}>
         {which === "variance" && num >= 0 ? "+" : ""}{num.toFixed(2)}h
       </span>
@@ -1324,8 +1326,10 @@ function BodEodSidePanel({ color, title, data }) {
 
 // ── Category section (tabs + side-by-side + chart + observations) ──
 
+// No Monthly tab: the monthly block is the file pipeline (Total Files, Not
+// Started, In Process, …), already shown by the file-status tiles at the top
+// (Penny, 15 Dec: remove the duplicate at the bottom).
 const CATEGORY_TABS = [
-  { key: "monthly", label: "📋 Monthly",      color: BLUE   },
   { key: "daily",   label: "📌 Daily",        color: YELLOW },
   { key: "weekly",  label: "📅 Weekly",       color: PURPLE },
   { key: "special", label: "⭐ Special Task", color: ORANGE },
@@ -1383,13 +1387,6 @@ function CategorySection({ bodEntry, eodEntry, activeCategory, setActiveCategory
       .filter((r) => r.Plan > 0 || r.Actual > 0);
   }, [bodData, eodData, isSpecial]);
 
-  // Observations use the entry with actual EOD data — otherwise today's
-  // empty-EOD row would always produce "0 completed" warnings.
-  const observations = useMemo(
-    () => buildCategoryObservations({ bod: bodData, eod: eodData }, activeCategory, eodEntry),
-    [bodData, eodData, activeCategory, eodEntry]
-  );
-
   return (
     <>
       {/* Tab selector */}
@@ -1436,7 +1433,7 @@ function CategorySection({ bodEntry, eodEntry, activeCategory, setActiveCategory
           padding: "8px 12px", borderRadius: 8, fontWeight: 700,
           display: "flex", alignItems: "center", gap: 8,
         }}>
-          ⚠ Showing last EOD recorded: <span style={{ fontFamily: "'DM Mono', monospace" }}>{eodEntry.date}</span> — today's EOD ({bodEntry.date}) not yet filled
+          ⚠ Showing last EOD recorded: <span style={{ fontFamily: "'DM Mono', monospace" }}>{fmtUS(eodEntry.date)}</span> — today's EOD ({fmtUS(bodEntry.date)}) not yet filled
         </div>
       )}
 
@@ -1511,8 +1508,7 @@ function CategorySection({ bodEntry, eodEntry, activeCategory, setActiveCategory
         </div>
       )}
 
-      {/* Key Observations */}
-      <KeyObservations category={activeCategory} observations={observations} />
+      {/* Key Observations removed (Penny, 15 Dec). */}
     </>
   );
 }
@@ -1538,7 +1534,7 @@ function BodEodSideCard({ accent, icon, label, date, data, isSpecial, emptyText,
         </h3>
         {date && (
           <div style={{ fontSize: 11, color: C.muted, fontWeight: 600, fontFamily: "'DM Mono', monospace" }}>
-            {date}
+            {fmtUS(date)}
           </div>
         )}
       </div>
@@ -1604,132 +1600,6 @@ function BodEodSideCard({ accent, icon, label, date, data, isSpecial, emptyText,
       )}
     </div>
   );
-}
-
-function KeyObservations({ category, observations }) {
-  const COLORS = {
-    success: { bg: "rgba(16,185,129,0.08)",  border: GREEN  },
-    warning: { bg: "rgba(240,185,71,0.08)",  border: YELLOW },
-    info:    { bg: "rgba(74,143,231,0.08)",  border: BLUE   },
-  };
-  return (
-    <div style={panelStyle()}>
-      <h3 style={{
-        color: C.pri, fontSize: 13, fontWeight: 800,
-        textTransform: "uppercase", letterSpacing: 1, margin: "0 0 12px 0",
-      }}>
-        💡 Key Observations — {category.toUpperCase()}
-      </h3>
-      {observations.length === 0 ? (
-        <div style={{ color: C.muted, fontStyle: "italic", padding: 12, fontWeight: 600, fontSize: 12 }}>
-          No observations for this category
-        </div>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {observations.map((o, i) => {
-            const c = COLORS[o.type] || COLORS.info;
-            return (
-              <div key={i} style={{
-                background: c.bg, borderLeft: `3px solid ${c.border}`,
-                padding: "10px 14px", borderRadius: 6,
-                color: C.pri, fontSize: 12, fontWeight: 600,
-                display: "flex", alignItems: "center", gap: 10,
-              }}>
-                <span style={{ fontSize: 16, lineHeight: 1 }}>{o.icon}</span>
-                <span>{o.text}</span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function buildCategoryObservations(catData, category, entry) {
-  const obs = [];
-  if (category === "monthly") {
-    const total       = Number(catData.eod["Total Files"])   || 0;
-    const completed   = Number(catData.eod["Completed"])     || 0;
-    const inProcess   = Number(catData.eod["In Process"])    || 0;
-    const review      = Number(catData.eod["Review"])        || 0;
-    const query       = Number(catData.eod["Posted Query"])  || 0;
-    const notStarted  = Number(catData.eod["Not Started"])   || 0;
-    if (total > 0) {
-      const pct = Math.round((completed / total) * 100);
-      obs.push({
-        icon: "📈",
-        text: `Completion rate: ${pct}% (${completed} of ${total} files)`,
-        type: pct >= 50 ? "success" : "warning",
-      });
-    }
-    if (inProcess > 5)  obs.push({ icon: "⚠️", text: `${inProcess} files in process — possible bottleneck`, type: "warning" });
-    if (review > 3)     obs.push({ icon: "👀", text: `${review} files pending review — needs attention`,    type: "warning" });
-    if (query > 0)      obs.push({ icon: "❓", text: `${query} files waiting for client response`,           type: "info"    });
-    if (notStarted > 0) obs.push({ icon: "⏸️", text: `${notStarted} files not yet started`,                  type: "info"    });
-  } else if (category === "daily") {
-    const planTasks   = Number(catData.bod["Daily Tasks"]) || 0;
-    const actualTasks = Number(catData.eod["Daily Tasks"]) || 0;
-    if (planTasks || actualTasks) {
-      obs.push({
-        icon: planTasks === actualTasks ? "✓" : "⚠️",
-        text: `Daily tasks: planned ${planTasks}, completed ${actualTasks}`,
-        type: planTasks === actualTasks ? "success" : "warning",
-      });
-    }
-    // Generic per-key plan vs actual for whatever the TL filled in
-    for (const [k, planV] of Object.entries(catData.bod)) {
-      if (k === "Daily Tasks" || typeof planV !== "number") continue;
-      const actualV = Number(catData.eod[k]) || 0;
-      if (planV === actualV) continue;
-      obs.push({
-        icon: actualV >= planV ? "✓" : "⚠️",
-        text: `${k}: planned ${planV}, actual ${actualV}`,
-        type: actualV >= planV ? "success" : "warning",
-      });
-    }
-  } else if (category === "weekly") {
-    const planKeys = Object.entries(catData.bod).filter(([, v]) => typeof v === "number");
-    if (planKeys.length === 0) {
-      obs.push({ icon: "📅", text: `No weekly numeric targets recorded for ${entry?.date}`, type: "info" });
-    } else {
-      for (const [k, planV] of planKeys) {
-        const actualV = Number(catData.eod[k]) || 0;
-        obs.push({
-          icon: actualV >= planV ? "✓" : "⚠️",
-          text: `${k}: planned ${planV}, actual ${actualV}`,
-          type: actualV >= planV ? "success" : "warning",
-        });
-      }
-    }
-  } else if (category === "special") {
-    const planText   = (catData.bod.text || "").trim();
-    const actualText = (catData.eod.text || "").trim();
-    const noneish    = (s) => !s || s.toUpperCase() === "NIL" || s.toUpperCase() === "N/A";
-    if (!noneish(actualText)) {
-      obs.push({
-        icon: "✓",
-        text: `Special task completed: ${truncate(actualText, 100)}`,
-        type: "success",
-      });
-    } else if (!noneish(planText)) {
-      obs.push({
-        icon: "⚠️",
-        text: `Special task planned but not yet completed: ${truncate(planText, 80)}`,
-        type: "warning",
-      });
-    } else {
-      obs.push({ icon: "📭", text: "No special task on today's plan or EOD", type: "info" });
-    }
-  }
-  if (entry?.notes && String(entry.notes).trim()) {
-    obs.push({
-      icon: "📝",
-      text: `Note: ${truncate(entry.notes, 120)}`,
-      type: "info",
-    });
-  }
-  return obs;
 }
 
 function formatCatValue(v) {

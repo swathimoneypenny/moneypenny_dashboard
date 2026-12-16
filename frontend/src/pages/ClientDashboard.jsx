@@ -3,7 +3,7 @@ import { C, API_BASE, authFetch } from "../config";
 import { LiveIndicator, useAutoRefresh } from "../components/LiveIndicator";
 import DelayDetailModal from "../components/DelayDetailModal";
 import SimpleBreakdownModal from "../components/SimpleBreakdownModal";
-import BodEodReview from "../components/BodEodReview";
+import { fmtUS, fmtUSRange } from "../dates";
 import {
   BarChart,
   Bar,
@@ -108,6 +108,9 @@ function AgingSummaryRow({ summary }) {
   const t12    = summary?.["1to2days"] ?? 0;
   const t37    = summary?.["3to7days"] ?? 0;
   const t8plus = summary?.["8plusDays"] ?? 0;
+  // Open questions with no parseable posted date: own card (only when there
+  // are any) so the cards always add up to the Open Questions total.
+  const undated = summary?.undated ?? 0;
   const todayColor = today === 0 ? "#3DC58B" : "#F0B947";
   return (
     <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
@@ -115,6 +118,7 @@ function AgingSummaryRow({ summary }) {
       <AgingCard label="1-2 Days"       value={t12}    color="#F0B947" />
       <AgingCard label="3-7 Days"       value={t37}    color="#F2895A" />
       <AgingCard label="8+ Days Overdue" value={t8plus} color="#E25C5C" pulse />
+      {undated > 0 && <AgingCard label="No Date" value={undated} color="#9CA3AF" />}
     </div>
   );
 }
@@ -188,12 +192,10 @@ function buildAgingChartData(delaysByDay) {
     const dateStr = String(d.date ?? "");
     const dt = dateStr.length >= 10 ? new Date(dateStr) : null;
     const day  = dt && !Number.isNaN(dt.getTime()) ? dt.getDate() : Number(dateStr.slice(-2));
-    const monthLabel = dt ? dt.toLocaleString("default", { month: "short" }) : "";
-    const yr = dt ? dt.getFullYear() : "";
     return {
       day: String(day || dateStr.slice(-2) || ""),
       fullDate: dateStr,
-      fullDateLabel: dt ? `${monthLabel} ${day}, ${yr}` : dateStr,
+      fullDateLabel: fmtUS(dateStr),
       Completed: Number(d.completed) || 0,
       Fresh:     Number(d.fresh)     || 0,
       Aging:     Number(d.aging)     || 0,
@@ -321,124 +323,102 @@ function KpiCard({ label, value, color, suffix = "h", sublabel, onClick, decimal
   );
 }
 
-// Client portal: who worked on the account — name, role, hours and the
-// billable / non-billable split. No committed hours, gap or utilisation
-// (performance metrics) and no notes; the server doesn't send them.
-function PortalTeamTable({ staff, periodLabel, loading }) {
-  const rows = staff ?? [];
-  const sum = (k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
-  const th = (h, a) => (
-    <th key={h} style={{ textAlign: a, padding: "8px 10px", fontSize: 11, color: C.muted, textTransform: "uppercase", letterSpacing: 0.5, borderBottom: `1px solid ${C.border}`, whiteSpace: "nowrap" }}>{h}</th>
-  );
-  const num = { padding: "10px", textAlign: "right", fontFamily: "'DM Mono', monospace", whiteSpace: "nowrap" };
-  return (
-    <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 20 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 16, gap: 8, flexWrap: "wrap" }}>
-        <div style={{ fontSize: 13, fontWeight: 600, color: C.sec }}>👥 Your MoneyPenny Team {rows.length ? `(${rows.length})` : ""}</div>
-        <div style={{ fontSize: 10, color: C.muted, fontStyle: "italic" }}>Hours on your account · {periodLabel}</div>
+// Open questions (Delays tab: open + in progress), oldest first. Shown in both
+// views: always open on the client portal; collapsible on the internal view
+// (closed by default, the header shows the count so it's never "just red").
+function PortalOpenQuestions({ id, questions, loading, collapsible = false }) {
+  const [expanded, setExpanded] = useState(!collapsible);
+  const items = questions?.items ?? [];
+  const total = questions?.count ?? items.length;
+  const shown = questions?.shown ?? items.length;
+  const header = (
+    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+      <div style={{ fontSize: 13, fontWeight: 600, color: C.sec }}>
+        {collapsible && <span style={{ display: "inline-block", width: 14, color: C.muted }}>{expanded ? "▾" : "▸"}</span>}
+        ❓ Open Questions {questions ? `(${total})` : ""}
       </div>
-      {loading ? (
-        <div style={{ height: 160 }} className="kpi-skeleton" />
-      ) : rows.length === 0 ? (
-        <div style={{ color: C.muted, fontSize: 13, fontStyle: "italic" }}>No hours logged on your account in this period.</div>
-      ) : (
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-          <thead>
-            <tr>{th("Name", "left")}{th("Role", "left")}{th("Hours", "right")}{th("Billable", "right")}{th("Non-Billable", "right")}{th("Split", "left")}</tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => {
-              const pct = r.total > 0 ? (r.billable / r.total) * 100 : 0;
-              return (
-                <tr key={r.name} style={{ borderTop: `1px solid ${C.border}` }}>
-                  <td style={{ padding: 10, color: C.pri, fontWeight: 600 }}>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-                      <span style={{ width: 28, height: 28, borderRadius: 8, background: gradientFor(r.name), display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, color: "#fff" }}>{initials(r.name)}</span>
-                      {r.name}
-                    </span>
-                  </td>
-                  <td style={{ padding: 10 }}>
-                    <span style={{ fontSize: 10, fontWeight: 700, padding: "3px 8px", borderRadius: 20, letterSpacing: 0.4,
-                      color: r.role === "Team Lead" ? C.purple : C.blue,
-                      background: r.role === "Team Lead" ? "rgba(155,126,232,0.15)" : "rgba(74,143,231,0.15)" }}>
-                      {r.role === "Team Lead" ? "TEAM LEAD" : "PREPARER"}
-                    </span>
-                  </td>
-                  <td style={{ ...num, color: C.pri, fontWeight: 700 }}>{r.total.toFixed(2)}h</td>
-                  <td style={{ ...num, color: C.teal }}>{r.billable.toFixed(2)}h</td>
-                  <td style={{ ...num, color: C.orange }}>{r.nonBillable.toFixed(2)}h</td>
-                  <td style={{ padding: 10, minWidth: 120 }}>
-                    <div title={`${pct.toFixed(0)}% billable`} style={{ height: 8, borderRadius: 4, background: "rgba(242,137,90,0.35)", overflow: "hidden" }}>
-                      <div style={{ width: `${pct}%`, height: "100%", background: C.teal }} />
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-            <tr style={{ borderTop: `2px solid ${C.border}` }}>
-              <td colSpan={2} style={{ padding: 10, color: C.sec, fontWeight: 700 }}>Total</td>
-              <td style={{ ...num, color: C.pri, fontWeight: 700 }}>{sum("total").toFixed(2)}h</td>
-              <td style={{ ...num, color: C.teal, fontWeight: 700 }}>{sum("billable").toFixed(2)}h</td>
-              <td style={{ ...num, color: C.orange, fontWeight: 700 }}>{sum("nonBillable").toFixed(2)}h</td>
-              <td />
-            </tr>
-          </tbody>
-        </table>
+      {expanded && shown < total && (
+        <div style={{ fontSize: 10, color: C.muted, fontStyle: "italic" }}>Showing the {shown} oldest of {total}</div>
+      )}
+    </div>
+  );
+  return (
+    <div id={id} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 20 }}>
+      {collapsible ? (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          style={{ all: "unset", display: "block", width: "100%", cursor: "pointer" }}
+        >
+          {header}
+        </button>
+      ) : header}
+      {expanded && (
+        <div style={{ marginTop: 16 }}>
+          {loading ? (
+            <div style={{ height: 120 }} className="kpi-skeleton" />
+          ) : questions && questions.available === false ? (
+            <div style={{ color: C.muted, fontSize: 13, fontStyle: "italic" }}>
+              {collapsible ? "No Delays tab is configured for this client." : "The questions log isn't set up for your account yet."}
+            </div>
+          ) : items.length === 0 ? (
+            <div style={{ color: C.green, fontSize: 14, fontWeight: 600 }}>
+              {collapsible ? "✓ No open questions." : "✓ No open questions — nothing is waiting on you."}
+            </div>
+          ) : (
+            <div style={{ maxHeight: 420, overflowY: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                <thead>
+                  <tr>
+                    {[["Question", "left"], ["Posted", "left"], ["Waiting", "right"], ["Status", "center"]].map(([h, a]) => (
+                      <th key={h} style={{ textAlign: a, padding: "8px 10px", fontSize: 11, color: C.muted, textTransform: "uppercase", letterSpacing: 0.5, borderBottom: `1px solid ${C.border}`, position: "sticky", top: 0, background: C.card }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((q, i) => {
+                    const d = Number(q.daysPending) || 0;
+                    const col = d >= 8 ? C.red : d >= 3 ? C.orange : C.sec;
+                    return (
+                      <tr key={i} style={{ borderTop: `1px solid ${C.border}` }}>
+                        <td style={{ padding: "8px 10px", color: C.pri, lineHeight: 1.45 }}>{q.question || "—"}</td>
+                        <td style={{ padding: "8px 10px", color: C.sec, whiteSpace: "nowrap", fontFamily: "'DM Mono', monospace", fontSize: 12 }}>{fmtUS(q.postedOn) || "—"}</td>
+                        <td style={{ padding: "8px 10px", color: col, textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>
+                          {q.daysPending == null ? "—" : `${d} day${d === 1 ? "" : "s"}`}
+                        </td>
+                        <td style={{ padding: "8px 10px", textAlign: "center", whiteSpace: "nowrap" }}>
+                          <span style={{ fontSize: 10, fontWeight: 700, padding: "3px 8px", borderRadius: 20, letterSpacing: 0.4,
+                            color: q.status === "in_progress" ? C.yellow : C.orange,
+                            background: q.status === "in_progress" ? "rgba(240,185,71,0.15)" : "rgba(242,137,90,0.15)" }}>
+                            {q.status === "in_progress" ? "IN PROGRESS" : "OPEN"}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
 }
 
-// Client portal: open questions (Delays tab, open + in progress), oldest first.
-function PortalOpenQuestions({ id, questions, loading }) {
-  const items = questions?.items ?? [];
+// Same number as the aging buckets below it (one source); click → aging section.
+function OpenQuestionsTile({ count, oldestDays, onClick }) {
   return (
-    <div id={id} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 20 }}>
-      <div style={{ fontSize: 13, fontWeight: 600, color: C.sec, marginBottom: 16 }}>
-        ❓ Open Questions {questions ? `(${questions.count ?? items.length})` : ""}
-      </div>
-      {loading ? (
-        <div style={{ height: 120 }} className="kpi-skeleton" />
-      ) : questions && questions.available === false ? (
-        <div style={{ color: C.muted, fontSize: 13, fontStyle: "italic" }}>The questions log isn't set up for your account yet.</div>
-      ) : items.length === 0 ? (
-        <div style={{ color: C.green, fontSize: 14, fontWeight: 600 }}>✓ No open questions — nothing is waiting on you.</div>
-      ) : (
-        <div style={{ maxHeight: 420, overflowY: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-            <thead>
-              <tr>
-                {[["Question", "left"], ["Posted", "left"], ["Waiting", "right"], ["Status", "center"]].map(([h, a]) => (
-                  <th key={h} style={{ textAlign: a, padding: "8px 10px", fontSize: 11, color: C.muted, textTransform: "uppercase", letterSpacing: 0.5, borderBottom: `1px solid ${C.border}`, position: "sticky", top: 0, background: C.card }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((q, i) => {
-                const d = Number(q.daysPending) || 0;
-                const col = d >= 8 ? C.red : d >= 3 ? C.orange : C.sec;
-                return (
-                  <tr key={i} style={{ borderTop: `1px solid ${C.border}` }}>
-                    <td style={{ padding: "8px 10px", color: C.pri, lineHeight: 1.45 }}>{q.question || "—"}</td>
-                    <td style={{ padding: "8px 10px", color: C.sec, whiteSpace: "nowrap", fontFamily: "'DM Mono', monospace", fontSize: 12 }}>{q.postedOn || "—"}</td>
-                    <td style={{ padding: "8px 10px", color: col, textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>
-                      {q.daysPending == null ? "—" : `${d} day${d === 1 ? "" : "s"}`}
-                    </td>
-                    <td style={{ padding: "8px 10px", textAlign: "center", whiteSpace: "nowrap" }}>
-                      <span style={{ fontSize: 10, fontWeight: 700, padding: "3px 8px", borderRadius: 20, letterSpacing: 0.4,
-                        color: q.status === "in_progress" ? C.yellow : C.orange,
-                        background: q.status === "in_progress" ? "rgba(240,185,71,0.15)" : "rgba(242,137,90,0.15)" }}>
-                        {q.status === "in_progress" ? "IN PROGRESS" : "OPEN"}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+    <KpiCard
+      label="Open Questions"
+      value={count ?? 0}
+      color={(count ?? 0) > 0 ? C.red : C.green}
+      suffix=""
+      decimals={0}
+      sublabel={oldestDays ? `oldest ${oldestDays}d · see aging ↓` : "see aging ↓"}
+      onClick={onClick}
+    />
   );
 }
 
@@ -771,7 +751,7 @@ function ProjectDetailModal({ project, clientName, onClose }) {
               ) : entries.map((e, i) => (
                 <tr key={i} style={{ borderTop: "1px solid rgba(255,255,255,0.08)", background: i % 2 ? "rgba(255,255,255,0.03)" : "transparent" }}>
                   <td style={{ padding: "8px 12px", whiteSpace: "nowrap", color: "rgba(255,255,255,0.75)", fontFamily: "'DM Mono', monospace" }}>
-                    {e.date || "—"}
+                    {fmtUS(e.date) || "—"}
                   </td>
                   {showPeople && <td style={{ padding: "8px 12px", color: "#FFFFFF", fontWeight: 600, whiteSpace: "nowrap" }}>
                     {e.employee || "—"}
@@ -1239,7 +1219,7 @@ ${Object.entries(staffObj).map(([name, v]) => {
   const summary = data?.summary ?? {};
 
   const periodLabel = period === "custom"
-    ? (data?.period || `${customRange.from} – ${customRange.to}`)
+    ? (data?.period || fmtUSRange(customRange.from, customRange.to))
     : (PERIODS.find((p) => p.key === period)?.label ?? "");
 
   const staff = useMemo(
@@ -1279,6 +1259,19 @@ ${Object.entries(staffObj).map(([name, v]) => {
   const delaysByDay    = data?.delaysByDay ?? [];
   const agingChart     = useMemo(() => buildAgingChartData(delaysByDay), [delaysByDay]);
   const agingTotalOpen = (agingSummary?.totalOpen ?? 0);
+  // Open questions from the client's Delays tab. The Open Questions tile and
+  // the aging buckets both read this one set, so the tile always equals the
+  // sum of the buckets (Penny, 15 Dec). Falls back to the EOD-sheet aging
+  // summary only when no Delays tab is configured.
+  const openQ        = data?.openQuestions ?? null;
+  const openQReady   = !!openQ && openQ.available !== false;
+  const openQCount   = openQReady ? (openQ.count ?? 0) : null;
+  const agingBuckets = openQReady ? openQ.buckets : agingSummary;
+  const oldestOpen   = openQReady
+    ? { days: openQ.oldestDays ?? 0, text: openQ.items?.[0]?.question || "" }
+    : { days: agingSummary?.oldestDays ?? 0, text: agingSummary?.oldestQuery || "" };
+  const scrollToAging = () =>
+    document.getElementById("aging-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
   const agingHasAnyData = useMemo(
     () => agingChart.some((d) => (d.Completed + d.Fresh + d.Aging + d.Overdue) > 0),
     [agingChart],
@@ -1302,7 +1295,7 @@ ${Object.entries(staffObj).map(([name, v]) => {
       console.log("[delay-chart] setSelectedDay called with:", p);
       setSelectedDay(p);
     }
-  }, [agingChart]);
+  }, [agingChart, setSelectedDay]);
 
   // Bar-level click as a fallback. Recharts 3.x sometimes drops the
   // BarChart.onClick activePayload on stacked-bar clicks.
@@ -1312,7 +1305,7 @@ ${Object.entries(staffObj).map(([name, v]) => {
       console.log("[delay-chart] bar-segment click payload:", p);
       setSelectedDay(p);
     }
-  }, []);
+  }, [setSelectedDay]);
 
   return (
     <div style={{ minHeight: "100vh", background: C.bg }}>
@@ -1563,7 +1556,7 @@ ${Object.entries(staffObj).map(([name, v]) => {
                 marginTop: 2,
                 letterSpacing: 0.3,
               }}
-              title={`Working days elapsed in this period (${summary.periodStart} → ${summary.periodEnd}). The target is the fixed monthly figure.`}
+              title={`Working days elapsed in this period (${fmtUS(summary.periodStart)} → ${fmtUS(summary.periodEnd)}). The target is the fixed monthly figure.`}
             >
               Day {summary.workingDaysElapsed}/{summary.workingDaysTotal} working days · target {(summary.targetHours ?? 0).toFixed(2)}h
             </div>
@@ -1621,15 +1614,7 @@ ${Object.entries(staffObj).map(([name, v]) => {
               sublabel="billable vs commitment"
               onClick={() => setKpiModal({ open: true, type: "total" })}
             />
-            <KpiCard
-              label="Open Questions"
-              value={data?.openQuestions?.count ?? 0}
-              color={(data?.openQuestions?.count ?? 0) > 0 ? C.red : C.green}
-              suffix=""
-              decimals={0}
-              sublabel={data?.openQuestions?.oldestDays ? `oldest ${data.openQuestions.oldestDays}d` : "waiting on you"}
-              onClick={() => document.getElementById("portal-open-questions")?.scrollIntoView({ behavior: "smooth" })}
-            />
+            <OpenQuestionsTile count={openQReady ? openQCount : agingTotalOpen} oldestDays={oldestOpen.days} onClick={scrollToAging} />
           </div>
         ) : (
           <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
@@ -1667,6 +1652,7 @@ ${Object.entries(staffObj).map(([name, v]) => {
               decimals={0}
               onClick={() => setKpiModal({ open: true, type: "staff" })}
             />
+            <OpenQuestionsTile count={openQReady ? openQCount : agingTotalOpen} oldestDays={oldestOpen.days} onClick={scrollToAging} />
           </div>
         )}
 
@@ -1788,89 +1774,100 @@ ${Object.entries(staffObj).map(([name, v]) => {
           </div>
           )}
 
-          {/* Open Questions & Delays — Aging Report (from parent team's EOD sheet) */}
-          {/* Spans both columns — third card on a 2-wide grid would otherwise
-              sit alone in the left column. */}
-          <div style={{ gridColumn: "1 / -1", background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: "20px 16px" }}>
+          {/* Open Questions — Aging. The bucket row and the Open Questions tile
+              read the same set (the client's Delays tab), so they always agree.
+              The per-day chart below is the EOD sheet's daily delay log. Spans
+              both columns; id is the tile's scroll target. */}
+          <div id="aging-section" style={{ gridColumn: "1 / -1", background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: "20px 16px", scrollMarginTop: 16 }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: C.sec, marginBottom: 16 }}>
-              {portal ? "Delays — Aging Report" : "Open Questions & Delays — Aging Report"}
+              Open Questions — Aging{openQReady ? ` (${openQCount})` : ""}
             </div>
             {loading ? (
               <div style={{ height: 220 }} className="kpi-skeleton" />
-            ) : !data?.parentTeamId ? (
+            ) : !data?.parentTeamId && !openQReady ? (
               <div style={{ height: 220, display: "flex", alignItems: "center", justifyContent: "center", color: C.orange, fontSize: 13, textAlign: "center", padding: 16, lineHeight: 1.5 }}>
                 {portal ? "Questions and delays aren't set up for your account yet." : "Client not mapped to any team — contact admin to add it to TEAM_CLIENTS."}
               </div>
-            ) : !data?.hasEodSheet ? (
-              <div style={{ height: 220, display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, fontSize: 13, fontStyle: "italic", textAlign: "center", padding: 16 }}>
-                {portal ? "Questions and delays aren't set up for your account yet." : <>No EOD sheet configured for {data?.parentTeamId}.</>}
-              </div>
-            ) : agingTotalOpen === 0 && !agingHasAnyData ? (
-              <div style={{ height: 220, display: "flex", alignItems: "center", justifyContent: "center", color: C.green, fontSize: 14, fontWeight: 600, textAlign: "center", padding: 16 }}>
-                ✓ No open delays in this period
-              </div>
             ) : (
               <>
-                <AgingSummaryRow summary={agingSummary} />
-                {agingSummary?.oldestDays > 0 && (
+                {(openQReady || agingTotalOpen > 0 || agingHasAnyData) && <AgingSummaryRow summary={agingBuckets} />}
+                {oldestOpen.days > 0 && (
                   <div style={{ fontSize: 11, color: C.muted, marginBottom: 10, lineHeight: 1.5 }}>
-                    Oldest open query: <span style={{ color: C.red, fontWeight: 600 }}>{agingSummary.oldestDays} day{agingSummary.oldestDays === 1 ? "" : "s"}</span>
-                    {agingSummary.oldestQuery && (
-                      <span style={{ fontStyle: "italic" }}> — “{agingSummary.oldestQuery.slice(0, 80)}{agingSummary.oldestQuery.length > 80 ? "…" : ""}”</span>
+                    Oldest open question: <span style={{ color: C.red, fontWeight: 600 }}>{oldestOpen.days} day{oldestOpen.days === 1 ? "" : "s"}</span>
+                    {oldestOpen.text && (
+                      <span style={{ fontStyle: "italic" }}> — “{oldestOpen.text.slice(0, 80)}{oldestOpen.text.length > 80 ? "…" : ""}”</span>
                     )}
                   </div>
                 )}
-                <AgingLegend />
-                <ResponsiveContainer width="100%" height={170}>
-                  <BarChart
-                    data={agingChart}
-                    margin={{ top: 4, right: 8, left: -18, bottom: 36 }}
-                    onClick={handleBarChartClick}
-                    maxBarSize={40}
-                    style={{ cursor: "pointer" }}
-                  >
-                    <CartesianGrid vertical={false} stroke={C.border} strokeDasharray="3 3" />
-                    <XAxis
-                      dataKey="day"
-                      tick={{ fill: C.sec, fontSize: 10 }}
-                      axisLine={false}
-                      tickLine={false}
-                      interval={0}
-                      angle={-45}
-                      textAnchor="end"
-                      height={64}
-                      label={{ value: "Day of Month", position: "insideBottom", offset: 2, fill: C.sec, fontSize: 11, fontWeight: 700 }}
-                    />
-                    <YAxis tick={{ fill: C.muted, fontSize: 10 }} axisLine={false} tickLine={false} allowDecimals={false}
-                      label={{ value: "Number of Delays", angle: -90, position: "insideLeft", fill: C.sec, fontSize: 11, fontWeight: 700, style: { textAnchor: "middle" } }} />
-                    <Tooltip content={<AgingTooltip />} cursor={{ fill: "rgba(255,255,255,0.04)" }} />
-                    <Bar dataKey="Completed" stackId="a" fill="#3DC58B" onClick={handleBarSegmentClick} cursor="pointer" />
-                    <Bar dataKey="Fresh"     stackId="a" fill="#F0B947" onClick={handleBarSegmentClick} cursor="pointer" />
-                    <Bar dataKey="Aging"     stackId="a" fill="#F2895A" onClick={handleBarSegmentClick} cursor="pointer" />
-                    <Bar dataKey="Overdue"   stackId="a" fill="#E25C5C" radius={[4, 4, 0, 0]} onClick={handleBarSegmentClick} cursor="pointer" />
-                  </BarChart>
-                </ResponsiveContainer>
-                <div style={{ fontSize: 10, color: C.muted, marginTop: 6, textAlign: "center", letterSpacing: 0.3 }}>
-                  Hover for summary · Click any bar for full details
-                </div>
+                {!data?.hasEodSheet ? (
+                  !openQReady && (
+                    <div style={{ height: 180, display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, fontSize: 13, fontStyle: "italic", textAlign: "center", padding: 16 }}>
+                      {portal ? "Questions and delays aren't set up for your account yet." : <>No EOD sheet configured for {data?.parentTeamId}.</>}
+                    </div>
+                  )
+                ) : agingTotalOpen === 0 && !agingHasAnyData ? (
+                  !openQReady && (
+                    <div style={{ height: 180, display: "flex", alignItems: "center", justifyContent: "center", color: C.green, fontSize: 14, fontWeight: 600, textAlign: "center", padding: 16 }}>
+                      ✓ No open delays in this period
+                    </div>
+                  )
+                ) : (
+                  <>
+                    <div style={{ fontSize: 11, color: C.muted, margin: "6px 0 8px" }}>
+                      Daily delay log (EOD sheet) — {periodLabel}
+                    </div>
+                    <AgingLegend />
+                    <ResponsiveContainer width="100%" height={170}>
+                      <BarChart
+                        data={agingChart}
+                        margin={{ top: 4, right: 8, left: -18, bottom: 36 }}
+                        onClick={handleBarChartClick}
+                        maxBarSize={40}
+                        style={{ cursor: "pointer" }}
+                      >
+                        <CartesianGrid vertical={false} stroke={C.border} strokeDasharray="3 3" />
+                        <XAxis
+                          dataKey="day"
+                          tick={{ fill: C.sec, fontSize: 10 }}
+                          axisLine={false}
+                          tickLine={false}
+                          interval={0}
+                          angle={-45}
+                          textAnchor="end"
+                          height={64}
+                          label={{ value: "Day of Month", position: "insideBottom", offset: 2, fill: C.sec, fontSize: 11, fontWeight: 700 }}
+                        />
+                        <YAxis tick={{ fill: C.muted, fontSize: 10 }} axisLine={false} tickLine={false} allowDecimals={false}
+                          label={{ value: "Number of Delays", angle: -90, position: "insideLeft", fill: C.sec, fontSize: 11, fontWeight: 700, style: { textAnchor: "middle" } }} />
+                        <Tooltip content={<AgingTooltip />} cursor={{ fill: "rgba(255,255,255,0.04)" }} />
+                        <Bar dataKey="Completed" stackId="a" fill="#3DC58B" onClick={handleBarSegmentClick} cursor="pointer" />
+                        <Bar dataKey="Fresh"     stackId="a" fill="#F0B947" onClick={handleBarSegmentClick} cursor="pointer" />
+                        <Bar dataKey="Aging"     stackId="a" fill="#F2895A" onClick={handleBarSegmentClick} cursor="pointer" />
+                        <Bar dataKey="Overdue"   stackId="a" fill="#E25C5C" radius={[4, 4, 0, 0]} onClick={handleBarSegmentClick} cursor="pointer" />
+                      </BarChart>
+                    </ResponsiveContainer>
+                    <div style={{ fontSize: 10, color: C.muted, marginTop: 6, textAlign: "center", letterSpacing: 0.3 }}>
+                      Hover for summary · Click any bar for full details
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>
 
         </div>
 
-        {/* Staff Performance Table (team view only) — the portal shows the
-            client's open questions and BOD/EOD review instead. */}
-        {portal ? (
-          <>
-            <PortalTeamTable staff={data?.staff} periodLabel={periodLabel} loading={loading} />
-            <PortalOpenQuestions id="portal-open-questions" questions={data?.openQuestions} loading={loading} />
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: C.sec, margin: "4px 0 12px" }}>🌆 BOD / EOD Review</div>
-              <BodEodReview teamId="portal" sourceUrl={portalUrl("bod-eod")} />
-            </div>
-          </>
-        ) : (
+        {/* Open questions list: always open on the client portal; expandable on
+            the internal view. The portal no longer shows the staff table or the
+            BOD/EOD review (Penny, 15 Dec: client view kept simple). */}
+        <PortalOpenQuestions
+          id="open-questions-list"
+          questions={data?.openQuestions}
+          loading={loading}
+          collapsible={!portal}
+        />
+
+        {!portal && (
         <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 20 }}>
           <div style={{ fontSize: 13, fontWeight: 600, color: C.sec, marginBottom: 16 }}>
             Staff Performance

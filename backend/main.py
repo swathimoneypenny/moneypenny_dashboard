@@ -8446,6 +8446,22 @@ def _build_team_delays(team_id: str, date: str | None, client: str | None) -> di
         open_full = [d for d in full_sorted if d.get("status") in ("open", "in_progress")]
         open_all = open_full[:100]
         open_all_total += len(open_full)
+        # Age buckets over every open question (same set as the count, so the
+        # buckets always sum to open_all_count). Undated rows get their own
+        # bucket rather than being guessed into one.
+        open_buckets = {"today": 0, "1to2days": 0, "3to7days": 0, "8plusDays": 0, "undated": 0}
+        for d in open_full:
+            age = d.get("days_aging")
+            if not isinstance(age, (int, float)):
+                open_buckets["undated"] += 1
+            elif age <= 0:
+                open_buckets["today"] += 1
+            elif age <= 2:
+                open_buckets["1to2days"] += 1
+            elif age <= 7:
+                open_buckets["3to7days"] += 1
+            else:
+                open_buckets["8plusDays"] += 1
 
         day_rows = full_sorted
         if norm_date:
@@ -8468,6 +8484,7 @@ def _build_team_delays(team_id: str, date: str | None, client: str | None) -> di
             "open_all_dates": open_all,
             "open_all_count": len(open_full),      # true total
             "open_all_shown": len(open_all),       # rows in open_all_dates (≤ 100)
+            "open_all_buckets": open_buckets,      # sums to open_all_count
         })
 
     return {
@@ -9394,19 +9411,29 @@ async def get_team_data(team_id: str, period: str):
     return result
 
 
+async def _with_open_questions(client_name: str, data):
+    """Internal client view: attach the Delays-tab open questions (count, age
+    buckets, oldest-first list) the portal already gets. Copies the dict so a
+    cached _client_data result is never mutated."""
+    if not isinstance(data, dict) or data.get("error"):
+        return data
+    questions = await asyncio.to_thread(_portal_open_questions, client_name)
+    return {**data, "openQuestions": questions}
+
+
 @app.get("/api/client/{client_name}/today")
 async def client_today(client_name: str):
-    return await _client_data(client_name, "today")
+    return await _with_open_questions(client_name, await _client_data(client_name, "today"))
 
 
 @app.get("/api/client/{client_name}/weekly")
 async def client_weekly(client_name: str):
-    return await _client_data(client_name, "weekly")
+    return await _with_open_questions(client_name, await _client_data(client_name, "weekly"))
 
 
 @app.get("/api/client/{client_name}/monthly")
 async def client_monthly(client_name: str):
-    return await _client_data(client_name, "monthly")
+    return await _with_open_questions(client_name, await _client_data(client_name, "monthly"))
 
 
 @app.get("/api/client/{client_name}/custom")
@@ -9436,7 +9463,8 @@ async def client_custom_range(
         if same_year
         else f"{start_d.strftime('%b %d, %Y')} – {end_d.strftime('%b %d, %Y')}"
     )
-    return await _client_data(client_name, "custom", custom_window=(start, end, label))
+    return await _with_open_questions(
+        client_name, await _client_data(client_name, "custom", custom_window=(start, end, label)))
 
 
 _trend_cache: dict = {}
@@ -9734,8 +9762,11 @@ def _portal_open_questions(client_name: str) -> dict:
         return {"available": False, "items": [], "count": 0}
     items = []
     total_open = 0
+    buckets = {"today": 0, "1to2days": 0, "3to7days": 0, "8plusDays": 0, "undated": 0}
     for sec in d.get("clients") or []:
         total_open += int(sec.get("open_all_count") or 0)
+        for k, v in (sec.get("open_all_buckets") or {}).items():
+            buckets[k] = buckets.get(k, 0) + int(v or 0)
         for q in sec.get("open_all_dates") or []:
             items.append({"question": (q.get("question") or "")[:500],
                           "postedOn": q.get("date_posted_iso") or q.get("date_posted"),
@@ -9745,7 +9776,7 @@ def _portal_open_questions(client_name: str) -> dict:
     # count = every open question (true total); items = the 100 oldest per tab.
     # The list is oldest-first, so the oldest item is in it.
     return {"available": not d.get("error"), "items": items,
-            "count": max(total_open, len(items)), "shown": len(items),
+            "count": total_open, "shown": len(items), "buckets": buckets,
             "oldestDays": max([i["daysPending"] for i in items
                                if isinstance(i["daysPending"], (int, float))] or [0])}
 
