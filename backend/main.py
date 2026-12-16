@@ -8047,53 +8047,91 @@ def _reply_indicates_completion(text: str) -> bool:
     return False
 
 
+# Status-column matching (Swathi, 2026-12-16). Substring, case-insensitive:
+# TLs write "Completed on client end", "Resolved", "Coompleted", ... so exact
+# matching counted done questions as open. Only the OPEN forms below count as
+# open; any other text is "unknown" — logged for TL review, never counted open.
+# Negations are checked first so "no response" / "not responded" stay open.
+_DELAY_STATUS_NEGATED_OPEN = ("no response", "not respond", "no reply", "not replied",
+                              "not received", "not yet", "not done", "not completed",
+                              "not closed", "not resolved", "incomplet", "uncomplet")
+_DELAY_STATUS_DONE_SUBSTR = ("omplet",     # completed / complete / "Coompleted"
+                             "closed", "resolved", "resloved", "done", "fixed",
+                             "responded", "responsed", "response received")
+_DELAY_STATUS_OPEN_SUBSTR = ("waiting", "wating", "waitng", "await",
+                             "pending", "no response", "open")
+_DELAY_STATUS_DATE_RE = re.compile(r"^\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{1,2}-\d{1,2})\s*$")
+_delay_status_warned: set[tuple[str, str]] = set()
+
+
+def _warn_delay_status(kind: str, raw: str, context: str) -> None:
+    """Log each distinct (kind, status text, tab) once per process."""
+    key = (kind, f"{raw.strip().lower()}|{context}")
+    if key in _delay_status_warned:
+        return
+    _delay_status_warned.add(key)
+    if kind == "date":
+        print(f"[delayStatus] DATA ENTRY: date {raw!r} typed into the Status column "
+              f"({context or 'unknown tab'}) — treated as unknown, not open")
+    else:
+        print(f"[delayStatus] UNKNOWN status {raw!r} ({context or 'unknown tab'}) — "
+              f"not counted as open; TL to review")
+
+
 def _normalize_delay_status(
     raw_status: str,
     close_date: str = "",
     client_reply: str = "",
     mp_reply: str = "",
     workflow_status: str = "",
+    context: str = "",
 ) -> str:
-    """Map a Delays-tab row → one of: completed / in_progress / open.
+    """Map a Delays-tab row → one of: completed / open / unknown.
 
-    Priority order (TL-confirmed 2026-06-05):
+    Priority order:
       1. close_date present → completed (most authoritative signal)
-      2. Explicit Status column text matches a known token
-      3. workflow_status column says closed/done/completed
-      4. Client reply or MP reply starts with a completion keyword
-         (done / fixed / closed / completed / resolved)
-      5. Non-empty unknown Status text → in_progress
-      6. Default → open
+      2. Status says it is NOT done ("no response", "not resolved") → open
+      3. Status CONTAINS a done word (completed, closed, resolved, done,
+         fixed, responded; typos like "Coompleted") → completed
+      4. Status contains an open word (waiting, awaiting, pending) → open
+      5. workflow_status contains a done word → completed
+      6. Client reply or MP reply starts with a completion keyword
+      7. Status is a date (data-entry error) → unknown, logged
+      8. Any other non-empty Status text → unknown, logged (NOT open)
+      9. Blank Status → open
     """
     # 1. Closure date wins regardless of what the Status column says.
     if close_date and str(close_date).strip():
         return "completed"
 
-    # 2. Explicit Status column.
     s = (raw_status or "").lower().strip()
-    if s in ("closed", "done", "completed"):
-        return "completed"
-    if s in ("responsed", "responded", "response received"):
-        return "completed"
-    if s in ("waiting on client", "waiting on cleint", "waiting", "pending client"):
-        return "open"
-    if s == "no response":
-        return "open"
+    if s:
+        # 2-4. Status column, substring match.
+        if any(t in s for t in _DELAY_STATUS_NEGATED_OPEN):
+            return "open"
+        if any(t in s for t in _DELAY_STATUS_DONE_SUBSTR):
+            return "completed"
+        if any(t in s for t in _DELAY_STATUS_OPEN_SUBSTR):
+            return "open"
 
-    # 3. Workflow status column.
+    # 5. Workflow status column.
     ws = (workflow_status or "").lower().strip()
-    if ws in ("closed", "done", "completed"):
+    if ws and not any(t in ws for t in _DELAY_STATUS_NEGATED_OPEN) \
+            and any(t in ws for t in _DELAY_STATUS_DONE_SUBSTR):
         return "completed"
 
-    # 4. Reply fields starting with a completion keyword.
+    # 6. Reply fields starting with a completion keyword.
     if _reply_indicates_completion(client_reply) or _reply_indicates_completion(mp_reply):
         return "completed"
 
-    # 5. Unknown but non-empty Status text → treat as in-progress.
     if s:
-        return "in_progress"
+        # 7. A date typed into Status is a data-entry error.
+        _warn_delay_status("date" if _DELAY_STATUS_DATE_RE.match(s) else "unknown",
+                           raw_status, context)
+        # 8. Unknown text: flagged for review, not counted as open.
+        return "unknown"
 
-    # 6. Default.
+    # 9. Blank Status → open.
     return "open"
 
 
@@ -8191,6 +8229,7 @@ def _shape_delay_entry_fixed(row: list[str], client_name: str, tab_gid: str) -> 
         client_reply=client_reply,
         mp_reply=mp_reply,
         workflow_status=workflow,
+        context=f"{client_name} gid={tab_gid}",
     )
 
     # Aging: completed → closed - posted; else today - posted.
@@ -8290,7 +8329,7 @@ def _parse_delays_csv_fixed(csv_text: str, client_name: str, tab_gid: str) -> li
     return out
 
 
-_STATUS_SORT_ORDER = {"open": 0, "in_progress": 1, "completed": 2}
+_STATUS_SORT_ORDER = {"open": 0, "in_progress": 1, "unknown": 1, "completed": 2}
 
 
 def _sort_delays(delays: list[dict]) -> list[dict]:
@@ -8368,6 +8407,7 @@ def _build_team_delays(team_id: str, date: str | None, client: str | None) -> di
     open_count = 0
     in_progress_count = 0
     completed_count = 0
+    unknown_count = 0
     open_all_total = 0
 
     for client_key, gid in gid_map.items():
@@ -8401,8 +8441,11 @@ def _build_team_delays(team_id: str, date: str | None, client: str | None) -> di
         # sorted oldest-first, capped to keep the payload reasonable. Powers the
         # modal's "Open questions — all dates" section so unanswered delays
         # surface even on a day with no newly-posted questions.
-        open_all = [d for d in full_sorted if d.get("status") in ("open", "in_progress")][:100]
-        open_all_total += len(open_all)
+        # The COUNT is every open question; only the LIST is trimmed to the
+        # 100 oldest for the UI (the count used to be len(list) → capped at 100).
+        open_full = [d for d in full_sorted if d.get("status") in ("open", "in_progress")]
+        open_all = open_full[:100]
+        open_all_total += len(open_full)
 
         day_rows = full_sorted
         if norm_date:
@@ -8416,13 +8459,15 @@ def _build_team_delays(team_id: str, date: str | None, client: str | None) -> di
             if s == "open":          open_count += 1
             elif s == "in_progress": in_progress_count += 1
             elif s == "completed":   completed_count += 1
+            elif s == "unknown":     unknown_count += 1
         sections.append({
             "client_name":    display_name,
             "tab_gid":        gid,
             "delays":         day_rows,
             "count":          len(day_rows),
             "open_all_dates": open_all,
-            "open_all_count": len(open_all),
+            "open_all_count": len(open_full),      # true total
+            "open_all_shown": len(open_all),       # rows in open_all_dates (≤ 100)
         })
 
     return {
@@ -8436,6 +8481,7 @@ def _build_team_delays(team_id: str, date: str | None, client: str | None) -> di
             "open":         open_count,
             "in_progress":  in_progress_count,
             "completed":    completed_count,
+            "unknown":      unknown_count,
             "open_all_dates": open_all_total,
         },
         "clients":     sections,
@@ -9687,14 +9733,19 @@ def _portal_open_questions(client_name: str) -> dict:
         print(f"[portal] open questions for {client_name!r} failed: {type(e).__name__}: {e}")
         return {"available": False, "items": [], "count": 0}
     items = []
+    total_open = 0
     for sec in d.get("clients") or []:
+        total_open += int(sec.get("open_all_count") or 0)
         for q in sec.get("open_all_dates") or []:
             items.append({"question": (q.get("question") or "")[:500],
                           "postedOn": q.get("date_posted_iso") or q.get("date_posted"),
                           "daysPending": q.get("days_aging"),
                           "status": q.get("status")})
     items.sort(key=lambda x: -(x["daysPending"] if isinstance(x["daysPending"], (int, float)) else 0))
-    return {"available": not d.get("error"), "items": items, "count": len(items),
+    # count = every open question (true total); items = the 100 oldest per tab.
+    # The list is oldest-first, so the oldest item is in it.
+    return {"available": not d.get("error"), "items": items,
+            "count": max(total_open, len(items)), "shown": len(items),
             "oldestDays": max([i["daysPending"] for i in items
                                if isinstance(i["daysPending"], (int, float))] or [0])}
 
