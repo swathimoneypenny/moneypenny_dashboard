@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { C, authFetch } from "../config";
+import { fmtUSText } from "../dates";
 
 // TL-confirmed palette (2026-06-05):
 const YN_COLOR = {
@@ -147,7 +148,7 @@ function FlagCard({ flag, nil }) {
         }}
       >
         <span style={{ color: accent }}>{icon}</span>
-        <span>{flag.week} · {flag.client}</span>
+        <span>{fmtUSText(flag.week)} · {flag.client}</span>
       </div>
       <div
         style={{
@@ -706,7 +707,7 @@ function ProcedureUpdatesCards({ rows }) {
                       letterSpacing: 0.4,
                     }}
                   >
-                    {b.week}
+                    {fmtUSText(b.week)}
                   </span>
                 </div>
 
@@ -999,7 +1000,7 @@ function ChecklistTable({ weeks, expanded, onToggle }) {
                 const flagOpen = flagText && !["nil", "n/a", "na", "none", "-", "—"].includes(flagText.toLowerCase());
                 return (
                   <tr key={i} style={{ background: baseBg }}>
-                    <td style={{ ...td, fontFamily: "'DM Mono', monospace", color: C.sec, whiteSpace: "nowrap" }}>{r.week}</td>
+                    <td style={{ ...td, fontFamily: "'DM Mono', monospace", color: C.sec, whiteSpace: "nowrap" }}>{fmtUSText(r.week)}</td>
                     <td style={{ ...td, fontWeight: 600 }}>
                       {r.client
                         ? r.client

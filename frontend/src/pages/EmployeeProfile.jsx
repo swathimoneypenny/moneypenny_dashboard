@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { C, authFetch } from "../config";
-import { fmtUS, fmtUSRange } from "../dates";
+import { fmtUS, fmtUSRange, todayUS } from "../dates";
 import { LiveIndicator, useAutoRefresh, timeAgo, formatTimeIST } from "../components/LiveIndicator";
 import BarDetailModal from "../components/BarDetailModal";
 import SimpleBreakdownModal from "../components/SimpleBreakdownModal";
@@ -991,11 +991,7 @@ function _buildBillableClientModalProps(clientName, data) {
   };
 }
 
-const today = new Date().toLocaleDateString("en-US", {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-});
+const today = todayUS();
 
 // ── Recent Work table: 7 cols (Date / Client / Project / Account Code /
 // Hours / Billable / Description) with an Account-Code filter dropdown.

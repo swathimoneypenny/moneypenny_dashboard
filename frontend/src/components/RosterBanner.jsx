@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { authFetch, C } from "../config";
+import { fmtUS } from "../dates";
 
 /**
  * Admin roster-sync indicators, both driven by GET /api/roster/health.
@@ -30,7 +31,7 @@ function humanizeAge(seconds) {
 function fmtWhen(iso) {
   if (!iso) return "never";
   const d = new Date(iso);
-  return isNaN(d) ? iso : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  return isNaN(d) ? iso : `${fmtUS(d)} ${d.toLocaleTimeString([], { timeStyle: "short" })}`;
 }
 
 const CHANGE_ICON = { moved: "↔", added: "+", removed: "−", lead_changed: "★" };

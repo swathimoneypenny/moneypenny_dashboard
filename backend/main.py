@@ -4508,7 +4508,7 @@ def compute_delays_aging(eod_rows: list[dict], period_start: str, period_end: st
 
         # Full per-row detail for the click-to-open modal. Untruncated — the
         # modal renders the entire queryText + notes.
-        raised_date_formatted = cur.strftime("%B %d, %Y")
+        raised_date_formatted = cur.strftime("%m/%d/%Y")
         all_rows_payload: list[dict] = []
         for r in day_rows:
             sn = (r.get("statusNorm") or "").lower()
@@ -4540,7 +4540,7 @@ def compute_delays_aging(eod_rows: list[dict], period_start: str, period_end: st
                         raised_dt = datetime.strptime(key, "%Y-%m-%d")
                         resolved_dt = raised_dt + timedelta(days=int(rid))
                         row_payload["resolvedOnDate"]      = resolved_dt.strftime("%Y-%m-%d")
-                        row_payload["resolvedOnFormatted"] = resolved_dt.strftime("%b %d, %Y")
+                        row_payload["resolvedOnFormatted"] = resolved_dt.strftime("%m/%d/%Y")
                     except Exception:
                         pass
             all_rows_payload.append(row_payload)
@@ -4789,16 +4789,17 @@ def date_range_for_period(period: str):
     today = datetime.now()
     if period == "today":
         s = today.strftime("%Y-%m-%d")
-        return s, s, today.strftime("%b %d, %Y")
+        return s, s, today.strftime("%m/%d/%Y")
     if period == "weekly":
         start = today - timedelta(days=today.weekday())
         s = start.strftime("%Y-%m-%d")
         e = today.strftime("%Y-%m-%d")
-        return s, e, f"{start.strftime('%b %d')} – {today.strftime('%b %d, %Y')}"
+        return s, e, f"{start.strftime('%m/%d/%Y')} - {today.strftime('%m/%d/%Y')}"
     start = today.replace(day=1)
     s = start.strftime("%Y-%m-%d")
     e = today.strftime("%Y-%m-%d")
-    return s, e, today.strftime("%B %Y")
+    # Month-to-date as numeric dates (was "December 2026"; Penny: no month names).
+    return s, e, f"{start.strftime('%m/%d/%Y')} - {today.strftime('%m/%d/%Y')}"
 
 
 def full_period_range_for_period(period: str) -> tuple[str, str]:
@@ -7410,9 +7411,9 @@ async def employee_custom_range(
     end   = end_d.strftime("%Y-%m-%d")
     same_year = (start_d.year == end_d.year)
     label = (
-        f"{start_d.strftime('%b %d')} – {end_d.strftime('%b %d, %Y')}"
+        f"{start_d.strftime('%m/%d/%Y')} - {end_d.strftime('%m/%d/%Y')}"
         if same_year
-        else f"{start_d.strftime('%b %d, %Y')} – {end_d.strftime('%b %d, %Y')}"
+        else f"{start_d.strftime('%m/%d/%Y')} - {end_d.strftime('%m/%d/%Y')}"
     )
     t0 = time.perf_counter()
     result = await asyncio.to_thread(
@@ -7703,9 +7704,9 @@ async def leaderboard_custom_range(
     end   = end_d.strftime("%Y-%m-%d")
     same_year = (start_d.year == end_d.year)
     label = (
-        f"{start_d.strftime('%b %d')} – {end_d.strftime('%b %d, %Y')}"
+        f"{start_d.strftime('%m/%d/%Y')} - {end_d.strftime('%m/%d/%Y')}"
         if same_year
-        else f"{start_d.strftime('%b %d, %Y')} – {end_d.strftime('%b %d, %Y')}"
+        else f"{start_d.strftime('%m/%d/%Y')} - {end_d.strftime('%m/%d/%Y')}"
     )
     cache_key = f"{team_id}_custom_{start}_{end}"
     now = datetime.now()
@@ -9252,9 +9253,9 @@ async def get_team_custom_range(
     end   = end_d.strftime("%Y-%m-%d")
     same_year = (start_d.year == end_d.year)
     label = (
-        f"{start_d.strftime('%b %d')} – {end_d.strftime('%b %d, %Y')}"
+        f"{start_d.strftime('%m/%d/%Y')} - {end_d.strftime('%m/%d/%Y')}"
         if same_year
-        else f"{start_d.strftime('%b %d, %Y')} – {end_d.strftime('%b %d, %Y')}"
+        else f"{start_d.strftime('%m/%d/%Y')} - {end_d.strftime('%m/%d/%Y')}"
     )
 
     cache_key = f"{team_id}_custom_{start}_{end}"
@@ -9459,9 +9460,9 @@ async def client_custom_range(
     end   = end_d.strftime("%Y-%m-%d")
     same_year = (start_d.year == end_d.year)
     label = (
-        f"{start_d.strftime('%b %d')} – {end_d.strftime('%b %d, %Y')}"
+        f"{start_d.strftime('%m/%d/%Y')} - {end_d.strftime('%m/%d/%Y')}"
         if same_year
-        else f"{start_d.strftime('%b %d, %Y')} – {end_d.strftime('%b %d, %Y')}"
+        else f"{start_d.strftime('%m/%d/%Y')} - {end_d.strftime('%m/%d/%Y')}"
     )
     return await _with_open_questions(
         client_name, await _client_data(client_name, "custom", custom_window=(start, end, label)))
@@ -9514,7 +9515,7 @@ async def client_trend(client_name: str):
             by_emp[emp]   = by_emp.get(emp, 0.0)   + h
             by_proj[proj] = by_proj.get(proj, 0.0) + h
         trend.append({
-            "month":       month_start.strftime("%b %Y"),
+            "month":       month_start.strftime("%m/%Y"),
             "yearMonth":   month_start.strftime("%Y-%m"),
             "hours":       round(billable_h, 2),     # kept for back-compat (billable only)
             "billable":    round(billable_h, 2),

@@ -3,7 +3,7 @@ import { C, API_BASE, authFetch } from "../config";
 import { LiveIndicator, useAutoRefresh } from "../components/LiveIndicator";
 import DelayDetailModal from "../components/DelayDetailModal";
 import SimpleBreakdownModal from "../components/SimpleBreakdownModal";
-import { fmtUS, fmtUSRange } from "../dates";
+import { fmtUS, fmtUSRange, todayUS } from "../dates";
 import {
   BarChart,
   Bar,
@@ -230,11 +230,7 @@ function gradientFor(str) {
   return GRADS[h % GRADS.length];
 }
 
-const today = new Date().toLocaleDateString("en-US", {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-});
+const today = todayUS();
 
 // ── Custom tooltip ──────────────────────────────────────────────
 function DarkTooltip({ active, payload, label }) {
@@ -1790,7 +1786,14 @@ ${Object.entries(staffObj).map(([name, v]) => {
               </div>
             ) : (
               <>
-                {(openQReady || agingTotalOpen > 0 || agingHasAnyData) && <AgingSummaryRow summary={agingBuckets} />}
+                {(openQReady || agingTotalOpen > 0 || agingHasAnyData) && (
+                  <>
+                    <div style={{ fontSize: 11, fontWeight: 600, color: C.sec, marginBottom: 6 }}>
+                      Currently open questions, by age{openQReady ? " (Delays tab, all dates)" : ""}
+                    </div>
+                    <AgingSummaryRow summary={agingBuckets} />
+                  </>
+                )}
                 {oldestOpen.days > 0 && (
                   <div style={{ fontSize: 11, color: C.muted, marginBottom: 10, lineHeight: 1.5 }}>
                     Oldest open question: <span style={{ color: C.red, fontWeight: 600 }}>{oldestOpen.days} day{oldestOpen.days === 1 ? "" : "s"}</span>
@@ -1813,8 +1816,8 @@ ${Object.entries(staffObj).map(([name, v]) => {
                   )
                 ) : (
                   <>
-                    <div style={{ fontSize: 11, color: C.muted, margin: "6px 0 8px" }}>
-                      Daily delay log (EOD sheet) — {periodLabel}
+                    <div style={{ borderTop: `1px solid ${C.border}`, margin: "14px 0 8px", paddingTop: 12, fontSize: 11, fontWeight: 600, color: C.sec }}>
+                      Daily delay log from EOD sheet <span style={{ fontWeight: 400, color: C.muted }}>· {periodLabel} · not the same count as the open totals above</span>
                     </div>
                     <AgingLegend />
                     <ResponsiveContainer width="100%" height={170}>

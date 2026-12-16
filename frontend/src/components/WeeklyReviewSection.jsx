@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { C, authFetch } from "../config";
+import { fmtUSText } from "../dates";
 import {
   PieChart, Pie, BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, Cell, Legend,
@@ -621,7 +622,7 @@ export default function WeeklyReviewSection({ teamId, embedded = false }) {
           </div>
           <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>
             {data?.leadName ? `${data.leadName}'s reflection` : "Team Lead reflection"}
-            {data?.weekRange ? ` · ${data.weekRange}` : ""}
+            {data?.weekRange ? ` · ${fmtUSText(data.weekRange)}` : ""}
           </div>
         </div>
         {availableWeeks.length > 0 && (
@@ -641,7 +642,7 @@ export default function WeeklyReviewSection({ teamId, embedded = false }) {
           >
             {availableWeeks.slice(0, 8).map((w, i) => (
               <option key={i} value={i}>
-                {w.weekRange}{w.isFilled ? "" : " (not filled)"}
+                {fmtUSText(w.weekRange)}{w.isFilled ? "" : " (not filled)"}
               </option>
             ))}
           </select>
@@ -664,7 +665,7 @@ export default function WeeklyReviewSection({ teamId, embedded = false }) {
         <div style={{ padding: "18px 16px", color: C.muted, fontSize: 12, fontStyle: "italic", border: `1px dashed ${C.border}`, borderRadius: 8 }}>
           Not filled yet for this week.
           {availableWeeks.length > 0 && (
-            <> Most recent on file: <span style={{ color: C.sec }}>{availableWeeks[0]?.weekRange}</span>.</>
+            <> Most recent on file: <span style={{ color: C.sec }}>{fmtUSText(availableWeeks[0]?.weekRange)}</span>.</>
           )}
           {!data?.matchedTab && (
             <div style={{ marginTop: 6, fontSize: 11 }}>
@@ -686,17 +687,17 @@ export default function WeeklyReviewSection({ teamId, embedded = false }) {
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
               <IssueBreakdownChart
                 sections={sections}
-                weekRange={data?.weekRange}
+                weekRange={fmtUSText(data?.weekRange)}
                 onSliceClick={(slice) => setSelectedIssueType(slice)}
               />
               <ClientMentionsChart
                 mentions={data?.clientMentions}
-                weekRange={data?.weekRange}
+                weekRange={fmtUSText(data?.weekRange)}
                 onClientClick={(p) => setSelectedIssueClient(p)}
               />
               <PendingCommitmentsChart
                 sections={sections}
-                weekRange={data?.weekRange}
+                weekRange={fmtUSText(data?.weekRange)}
                 commitmentCounts={data?.commitmentCounts}
                 onCategoryClick={(p) => setSelectedCommitment(p)}
               />
@@ -716,21 +717,21 @@ export default function WeeklyReviewSection({ teamId, embedded = false }) {
         onClose={() => setSelectedIssueType(null)}
         category={selectedIssueType}
         sections={sections}
-        weekRange={data?.weekRange}
+        weekRange={fmtUSText(data?.weekRange)}
       />
       <ClientIssueDetailModal
         open={!!selectedIssueClient}
         onClose={() => setSelectedIssueClient(null)}
         clientEntry={selectedIssueClient}
         sections={sections}
-        weekRange={data?.weekRange}
+        weekRange={fmtUSText(data?.weekRange)}
       />
       <CommitmentDetailModal
         open={!!selectedCommitment}
         onClose={() => setSelectedCommitment(null)}
         category={selectedCommitment}
         sections={sections}
-        weekRange={data?.weekRange}
+        weekRange={fmtUSText(data?.weekRange)}
       />
     </div>
   );

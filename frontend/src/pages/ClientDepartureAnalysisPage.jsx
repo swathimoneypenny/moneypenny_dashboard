@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { C, authFetch } from "../config";
+import { fmtUSText, todayUS } from "../dates";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, Cell,
@@ -193,9 +194,7 @@ export default function ClientDepartureAnalysisPage({ clientSlug, onBack }) {
   const preventionRules = Array.isArray(analysis.preventionRules) ? analysis.preventionRules : [];
   const summary        = analysis.summaryForPenny || "";
 
-  const today = useMemo(() => new Date().toLocaleDateString("en-US", {
-    month: "long", day: "numeric", year: "numeric",
-  }), []);
+  const today = useMemo(() => todayUS(), []);
 
   return (
     <div style={{ minHeight: "100vh", background: C.bg }}>
@@ -474,7 +473,7 @@ export default function ClientDepartureAnalysisPage({ clientSlug, onBack }) {
                     marginBottom: 8,
                   }}>
                     <div style={{ fontSize: 11, color: C.muted, fontFamily: "'DM Mono', monospace", marginBottom: 6 }}>
-                      {m.weekRange || "—"}
+                      {fmtUSText(m.weekRange) || "—"}
                     </div>
                     {(m.snippets || []).map((s, j) => (
                       <div key={j} style={{ fontSize: 12, color: C.sec, marginBottom: 4, whiteSpace: "pre-wrap" }}>

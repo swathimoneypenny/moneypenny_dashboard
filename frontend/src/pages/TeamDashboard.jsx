@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { C, API_BASE, authFetch } from "../config";
-import { fmtUS } from "../dates";
+import { fmtUS, fmtUSMonth, todayUS } from "../dates";
 import { LiveIndicator, useAutoRefresh, timeAgo, formatTimeIST } from "../components/LiveIndicator";
 import DelayDetailModal from "../components/DelayDetailModal";
 import BarDetailModal from "../components/BarDetailModal";
@@ -267,11 +267,7 @@ function gradientFor(str) {
   return GRADS[h % GRADS.length];
 }
 
-const today = new Date().toLocaleDateString("en-US", {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-});
+const today = todayUS();
 
 function DarkTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
@@ -1503,7 +1499,7 @@ ${clients.map((o) => (
       if (Number.isNaN(dateObj.getTime())) return;
 
       const monthKey = `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, "0")}`;
-      const label    = dateObj.toLocaleString("default", { month: "short" });
+      const label    = fmtUSMonth(dateObj);
 
       if (!buckets[monthKey]) {
         buckets[monthKey] = { monthKey, month: label, committed: 0, booked: 0 };
@@ -1531,7 +1527,7 @@ ${clients.map((o) => (
         const mk = b.monthKey ?? "";
         const [y, m] = mk.split("-");
         const d = y && m ? new Date(Number(y), Number(m) - 1, 1) : null;
-        const month = d ? d.toLocaleString("default", { month: "short" }) : mk;
+        const month = d ? fmtUSMonth(d) : mk;
         const committed = Number(b.committed) || 0;
         const utilized  = Number(b.utilized)  || 0;
         return {

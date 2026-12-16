@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { TEAMS as STATIC_TEAMS, C, API_BASE, authFetch, clearToken } from "../config";
+import { todayUS } from "../dates";
 import ViewAsClientMenu from "../components/ViewAsClientMenu";
 import { LiveIndicator, useAutoRefresh } from "../components/LiveIndicator";
 
@@ -43,12 +44,7 @@ function gradientFor(str) {
   return GRADIENTS[h % GRADIENTS.length];
 }
 
-const today = new Date().toLocaleDateString("en-US", {
-  weekday: "long",
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-});
+const today = todayUS({ weekday: true });
 
 function Header({ onOpenWhale, onViewAsClient }) {
   function signOut() {

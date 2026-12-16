@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { C } from "../config";
+import { fmtUS } from "../dates";
 
 const REFRESH_INTERVAL_SECS = 30;
 
@@ -40,7 +41,7 @@ export function formatTimeIST(isoString) {
   const isYesterday = then.toDateString() === yest.toDateString();
   if (sameDay)    return `${hh}:${mm} IST today`;
   if (isYesterday) return `${hh}:${mm} IST yesterday`;
-  return `${then.toLocaleString("en-US", { month: "short", day: "numeric" })} ${hh}:${mm} IST`;
+  return `${fmtUS(then)} ${hh}:${mm} IST`;
 }
 
 function formatSecsAgo(s) {
