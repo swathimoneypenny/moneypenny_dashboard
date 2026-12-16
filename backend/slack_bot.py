@@ -204,7 +204,7 @@ def _client_select(names):
 
 
 def _updated_stamp():
-    stamp = datetime.now().strftime("%b %d, %I:%M %p")
+    stamp = datetime.now().strftime("%m/%d/%Y, %I:%M %p")
     return stamp.replace(" 0", " ")  # strip the leading zero on the hour
 
 

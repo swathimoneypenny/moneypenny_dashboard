@@ -140,7 +140,7 @@ def get_lastday_report(client_input="abs"):
     yesterday = today - timedelta(days=1)
     start = yesterday.strftime("%Y-%m-%d")
     end = yesterday.strftime("%Y-%m-%d")
-    label = yesterday.strftime("%b %d, %Y")
+    label = yesterday.strftime("%m/%d/%Y")
 
     data = fetch_timesheet(start, end)
     staff = {}
@@ -195,17 +195,17 @@ def get_client_report(client_input, period="lastweek"):
     if period == "weekly":
         start = (today - timedelta(days=today.weekday())).strftime("%Y-%m-%d")
         end = today.strftime("%Y-%m-%d")
-        label = f"{(today - timedelta(days=today.weekday())).strftime('%b %d')} – {today.strftime('%b %d, %Y')}"
+        label = f"{(today - timedelta(days=today.weekday())).strftime('%m/%d/%Y')} - {today.strftime('%m/%d/%Y')}"
     elif period == "lastweek":
         last_monday = today - timedelta(days=today.weekday() + 7)
         last_sunday = last_monday + timedelta(days=6)
         start = last_monday.strftime("%Y-%m-%d")
         end = last_sunday.strftime("%Y-%m-%d")
-        label = f"{last_monday.strftime('%b %d')} – {last_sunday.strftime('%b %d, %Y')}"
+        label = f"{last_monday.strftime('%m/%d/%Y')} - {last_sunday.strftime('%m/%d/%Y')}"
     else:
         start = today.replace(day=1).strftime("%Y-%m-%d")
         end = today.strftime("%Y-%m-%d")
-        label = today.strftime("%B %Y")
+        label = f"{today.replace(day=1).strftime('%m/%d/%Y')} - {today.strftime('%m/%d/%Y')}"
 
     data = fetch_timesheet(start, end)
     staff = {}
