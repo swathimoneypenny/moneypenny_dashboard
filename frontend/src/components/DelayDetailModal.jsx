@@ -5,10 +5,14 @@ import { C, authFetch } from "../config";
 //   open        → red    #EF4444
 //   in_progress → yellow #F59E0B
 //   completed   → green  #10B981
+//   unknown     → grey   #9CA3AF  (2026-12-16: Status text the backend can't
+//                 read, e.g. a reply or a date typed into it. Not open — the
+//                 TL needs to clean up the Status cell.)
 const STATUS_PALETTE = {
   open:        { color: "#EF4444", label: "🔴 Open",        bg: "rgba(239, 68, 68, 0.10)", border: "rgba(239, 68, 68, 0.45)" },
   in_progress: { color: "#F59E0B", label: "🟡 In Progress", bg: "rgba(245, 158, 11, 0.10)", border: "rgba(245, 158, 11, 0.45)" },
   completed:   { color: "#10B981", label: "✅ Closed",      bg: "rgba(16, 185, 129, 0.10)", border: "rgba(16, 185, 129, 0.45)" },
+  unknown:     { color: "#9CA3AF", label: "⚪ Needs review", bg: "rgba(156, 163, 175, 0.10)", border: "rgba(156, 163, 175, 0.45)" },
 };
 
 function statusMeta(status) {
@@ -23,12 +27,16 @@ function statusMeta(status) {
 function resolveDelayStatus(d) {
   const s = (d.status || "").toLowerCase();
   if (s === "completed" || (d.close_date && String(d.close_date).trim())) return "completed";
+  // Unreadable Status text: not open, even if a reply exists — the backend
+  // doesn't count it as open, so the modal mustn't either.
+  if (s === "unknown") return "unknown";
   if (s === "in_progress" || d.client_reply || d.mp_reply) return "in_progress";
   return "open";
 }
 
 function ageColor(age, status) {
   if (status === "completed") return "#10B981";
+  if (status === "unknown") return "#9CA3AF";
   if (age >= 8) return "#EF4444";
   if (age >= 3) return "#F2895A";
   return "#F0B947";
@@ -346,7 +354,7 @@ export default function DelayDetailModal({ day, teamId, clientName, urlFor, onCl
   // Status-tab counts, scoped to the selected client + file, using the RESOLVED
   // status (so the tabs/header agree with the card colours).
   const statusCounts = useMemo(() => {
-    const c = { all: 0, open: 0, in_progress: 0, completed: 0 };
+    const c = { all: 0, open: 0, in_progress: 0, completed: 0, unknown: 0 };
     for (const s of baseSections) {
       if (selectedClient !== "all" && s.client_name !== selectedClient) continue;
       for (const d of s.delays || []) {
@@ -447,6 +455,7 @@ export default function DelayDetailModal({ day, teamId, clientName, urlFor, onCl
             </div>
             <div style={{ fontSize: 13, color: C.sec, marginBottom: 4 }}>
               {totals.open} open · {totals.in_progress} in progress · {totals.completed} completed
+              {totals.unknown > 0 && <> · {totals.unknown} needs review</>}
               {totals.all > 0 && <> · {totals.all} total</>}
             </div>
             <div style={{ fontSize: 12, color: C.muted, fontFamily: "'DM Mono', monospace" }}>
@@ -588,6 +597,12 @@ export default function DelayDetailModal({ day, teamId, clientName, urlFor, onCl
                 ["open", "🔴 Open", "#EF4444", statusCounts.open],
                 ["in_progress", "🟡 In Progress", "#F59E0B", statusCounts.in_progress],
                 ["completed", "🟢 Completed", "#10B981", statusCounts.completed],
+                // Only shown when there is something to review, so teams with
+                // clean Status columns see the same four tabs as before.
+                // (kept while selected, so the active filter never vanishes).
+                ...(statusCounts.unknown > 0 || statusFilter === "unknown"
+                  ? [["unknown", "⚪ Needs review", "#9CA3AF", statusCounts.unknown]]
+                  : []),
               ].map(([key, label, color, count]) => {
                 const active = statusFilter === key;
                 return (
