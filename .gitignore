@@ -8,6 +8,7 @@ backend/.env
 # leak, and this repo is PUBLIC — added before any key exists so there is no
 # window in which one could be committed by accident.
 moneypenny-sa.json
+atlas-eod-service-account.json
 *-sa.json
 *service-account*.json
 *.json.key

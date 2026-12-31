@@ -391,19 +391,20 @@
       },
       "fallback_est_hrs": 0,
       "fallback_tz": "PST",
+      "per_client_sheet": true,
       "bod_eod": {
         "key": "Shane Butler",
-        "legacy_team": "team_b",
+        "sheet_id": "1umNc6NPHwwPC1usNlv6FlpJWNflKsvSm6O0PV-1ciQQ",
         "gid": "1088963946"
       },
       "delays": [
         {
           "key": "shane butler",
-          "gid": "1110563504",
-          "legacy_team": "team_b"
+          "sheet_id": "1umNc6NPHwwPC1usNlv6FlpJWNflKsvSm6O0PV-1ciQQ",
+          "gid": "1110563504"
         }
       ],
-      "tabs_note": "Team B sheet (Indra), wired by Swathi 2026-12-15"
+      "tabs_note": "Per-client sheet (2026-12-31): Shane Butler's own sheet, tabs 'Shane Butler' (BOD/EOD) and 'Shane Butler Delay Questions'. Same gids as in the old Team B sheet. Shared with atlas-eod-reader only (dashboard reader gets 403)."
     },
     "35a36b45-5c66-4e54-83a0-a5a8926ac2b0": {
       "atlas_name": "Sybilline Records",

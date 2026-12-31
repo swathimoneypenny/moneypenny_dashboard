@@ -15,6 +15,13 @@ FEATURE FLAG
 account. Anything else keeps the legacy public-URL transport, so deploying
 this module changes nothing until the flag is set.
 
+TWO SERVICE ACCOUNTS
+--------------------
+Team sheets are read as moneypenny-dashboard-reader@ (GOOGLE_SA_KEY_PATH).
+Per-client sheets (per_client_sheet: true in atlas_overlay.json) are read as
+atlas-eod-reader@ (ATLAS_EOD_KEY_PATH), which the Atlas playbook sheets are
+shared with. Each falls back to the other on 401/403/404. See _cred_order.
+
 TRANSPORT-SHAPED RETURN VALUE
 -----------------------------
 `fetch_csv()` returns a `SheetResult(status_code, text, url)` rather than
@@ -113,15 +120,37 @@ class SheetResult:
 
 
 # ── Credentials ───────────────────────────────────────────────────
-def _get_credentials():
-    """Load and cache service-account credentials. Raises on failure — callers
-    convert that into a status code."""
+# Two service accounts (2026-12-31, per-client sheet migration):
+#   "dashboard"  moneypenny-dashboard-reader@ (GOOGLE_SA_KEY_PATH) — the team
+#                sheets, shared with it since Phase 0.
+#   "atlas_eod"  atlas-eod-reader@ (ATLAS_EOD_KEY_PATH) — Atlas's reader, which
+#                every per-client sheet from the Atlas playbook is shared with.
+# A sheet listed with per_client_sheet: true in atlas_overlay.json tries
+# atlas_eod first; every other sheet tries dashboard first. On 401/403/404 or
+# an unusable key the other account is tried, and the one that worked is
+# remembered per sheet. Key contents are never logged.
+CRED_DASHBOARD = "dashboard"
+CRED_ATLAS_EOD = "atlas_eod"
+_creds_by_name: dict = {}
+_sheet_cred_ok: dict[str, str] = {}     # sheet_id -> account that last read it
+_FALLBACK_STATUSES = (0, 401, 403, 404)
+
+
+def _key_path(name: str) -> str:
+    if name == CRED_ATLAS_EOD:
+        return (os.getenv("ATLAS_EOD_KEY_PATH") or "").strip()
+    return SA_KEY_PATH
+
+
+def _get_credentials(name: str = CRED_DASHBOARD):
+    """Load and cache one service account's credentials. Raises on failure —
+    callers convert that into a status code."""
     global _creds_cache, _import_error
-    if _creds_cache is not None:
-        return _creds_cache
+    if name in _creds_by_name:
+        return _creds_by_name[name]
     with _creds_lock:
-        if _creds_cache is not None:
-            return _creds_cache
+        if name in _creds_by_name:
+            return _creds_by_name[name]
         try:
             from google.oauth2 import service_account  # noqa: PLC0415
         except ImportError as e:
@@ -130,19 +159,20 @@ def _get_credentials():
                 "pip install -r requirements.txt"
             )
             raise RuntimeError(_import_error) from e
-        if not os.path.exists(SA_KEY_PATH):
+        path = _key_path(name)
+        if not path or not os.path.exists(path):
             raise FileNotFoundError(
-                f"Service account key not found: {SA_KEY_PATH}. "
-                "Complete Phase 0 — create the service account, download the "
-                "JSON key, and place it there with chmod 600."
+                f"Service account key for {name!r} not found ({path or 'path not set'}). "
+                "Place the JSON key there with chmod 600."
             )
-        _creds_cache = service_account.Credentials.from_service_account_file(
-            SA_KEY_PATH, scopes=SHEETS_SCOPES
-        )
-        return _creds_cache
+        creds = service_account.Credentials.from_service_account_file(path, scopes=SHEETS_SCOPES)
+        _creds_by_name[name] = creds
+        if name == CRED_DASHBOARD:
+            _creds_cache = creds
+        return creds
 
 
-def _authorized_session() -> requests.Session:
+def _authorized_session(name: str = CRED_DASHBOARD) -> requests.Session:
     """A requests Session that injects (and refreshes) the SA bearer token.
 
     Deliberately uses google.auth's requests transport rather than the
@@ -150,7 +180,54 @@ def _authorized_session() -> requests.Session:
     pulling in the discovery-document fetch and its cache warnings.
     """
     from google.auth.transport.requests import AuthorizedSession  # noqa: PLC0415
-    return AuthorizedSession(_get_credentials())
+    return AuthorizedSession(_get_credentials(name))
+
+
+# Sheet ids marked per_client_sheet in the overlay, re-read when the file changes.
+_pcs_lock = threading.Lock()
+_pcs_state: dict = {"mtime": None, "ids": frozenset()}
+
+
+def per_client_sheet_ids() -> frozenset:
+    try:
+        import atlas_mapping  # noqa: PLC0415 — pure module; reads only the overlay
+        path = atlas_mapping.overlay_path()
+        mtime = os.path.getmtime(path)
+    except Exception:
+        return _pcs_state["ids"]
+    if mtime == _pcs_state["mtime"]:
+        return _pcs_state["ids"]
+    with _pcs_lock:
+        ids = set()
+        try:
+            for a in (atlas_mapping.load_overlay(path).get("assignments") or {}).values():
+                if a.get("per_client_sheet"):
+                    for ref in [a.get("bod_eod") or {}, *(a.get("delays") or [])]:
+                        if ref.get("sheet_id"):
+                            ids.add(ref["sheet_id"])
+        except Exception as e:
+            print(f"[sheets-client] could not read per_client_sheet ids: {type(e).__name__}: {e}")
+            return _pcs_state["ids"]
+        _pcs_state.update(mtime=mtime, ids=frozenset(ids))
+        return _pcs_state["ids"]
+
+
+def _cred_order(sheet_id: str) -> list[str]:
+    """Accounts to try for a sheet, best first."""
+    order = ([CRED_ATLAS_EOD, CRED_DASHBOARD] if sheet_id in per_client_sheet_ids()
+             else [CRED_DASHBOARD, CRED_ATLAS_EOD])
+    if not _key_path(CRED_ATLAS_EOD):
+        order.remove(CRED_ATLAS_EOD)        # not configured: dashboard only, as before
+    ok = _sheet_cred_ok.get(sheet_id)
+    if ok in order:
+        order.remove(ok)
+        order.insert(0, ok)
+    return order
+
+
+def credentials_for(sheet_id: str) -> str | None:
+    """Which account last read this sheet (diagnostics)."""
+    return _sheet_cred_ok.get(sheet_id)
 
 
 def _status_from_exception(e: Exception) -> int:
@@ -240,18 +317,24 @@ def api_get(sheet_id: str, query: str) -> tuple[int, dict | None]:
     if not sheet_id:
         return 0, None
     if use_api():
-        try:
-            session = _authorized_session()
-            _throttle()
-            resp = session.get(f"{SHEETS_API_BASE}/{sheet_id}{query}", timeout=20)
-            if resp.status_code != 200:
-                if resp.status_code == 400 and "Office file" in (resp.text or ""):
+        status = 0
+        for name in _cred_order(sheet_id):
+            try:
+                session = _authorized_session(name)
+                _throttle()
+                resp = session.get(f"{SHEETS_API_BASE}/{sheet_id}{query}", timeout=20)
+                status = resp.status_code
+                if status == 200:
+                    _sheet_cred_ok[sheet_id] = name
+                    return 200, resp.json()
+                if status == 400 and "Office file" in (resp.text or ""):
                     _note_office_file(sheet_id)
-                return resp.status_code, None
-            return 200, resp.json()
-        except Exception as e:
-            print(f"[sheets-client] api_get sid={sheet_id} failed: {e}")
-            return _status_from_exception(e), None
+            except Exception as e:
+                print(f"[sheets-client] api_get sid={sheet_id} via {name} failed: {type(e).__name__}: {e}")
+                status = _status_from_exception(e)
+            if status not in _FALLBACK_STATUSES:
+                break                       # e.g. 429/5xx: the other account won't help
+        return status, None
 
     api_key = (os.environ.get("GOOGLE_API_KEY") or "").strip()
     if not api_key:
@@ -307,31 +390,38 @@ def tab_name_for_gid(sheet_id: str, gid: str) -> str | None:
 
 
 def _fetch_values_csv(sheet_id: str, range_a1: str, descriptor: str) -> SheetResult:
-    try:
-        session = _authorized_session()
-        url = f"{SHEETS_API_BASE}/{sheet_id}/values/{requests.utils.quote(range_a1, safe='')}"
-        _throttle()
-        resp = session.get(
-            url,
-            params={
-                # FORMATTED_VALUE matches what the CSV export writes — the
-                # displayed string, not the underlying serial number.
-                "valueRenderOption": "FORMATTED_VALUE",
-                "dateTimeRenderOption": "FORMATTED_STRING",
-            },
-            timeout=30,
-        )
-        if resp.status_code != 200:
-            if resp.status_code == 400 and "Office file" in (resp.text or ""):
+    url = f"{SHEETS_API_BASE}/{sheet_id}/values/{requests.utils.quote(range_a1, safe='')}"
+    status = 0
+    for name in _cred_order(sheet_id):
+        try:
+            session = _authorized_session(name)
+            _throttle()
+            resp = session.get(
+                url,
+                params={
+                    # FORMATTED_VALUE matches what the CSV export writes — the
+                    # displayed string, not the underlying serial number.
+                    "valueRenderOption": "FORMATTED_VALUE",
+                    "dateTimeRenderOption": "FORMATTED_STRING",
+                },
+                timeout=30,
+            )
+            status = resp.status_code
+            if status == 200:
+                _sheet_cred_ok[sheet_id] = name
+                rows = (resp.json() or {}).get("values") or []
+                return SheetResult(200, rows_to_csv(rows), descriptor)
+            if status == 400 and "Office file" in (resp.text or ""):
                 _note_office_file(sheet_id)
-            print(f"[sheets-client] values sid={sheet_id} range={range_a1} "
-                  f"-> {resp.status_code}: {resp.text[:160]}")
-            return SheetResult(resp.status_code, "", descriptor)
-        rows = (resp.json() or {}).get("values") or []
-        return SheetResult(200, rows_to_csv(rows), descriptor)
-    except Exception as e:
-        print(f"[sheets-client] values sid={sheet_id} range={range_a1} failed: {e}")
-        return SheetResult(_status_from_exception(e), "", descriptor)
+            print(f"[sheets-client] values sid={sheet_id} range={range_a1} via {name} "
+                  f"-> {status}: {resp.text[:160]}")
+        except Exception as e:
+            print(f"[sheets-client] values sid={sheet_id} range={range_a1} via {name} "
+                  f"failed: {type(e).__name__}: {e}")
+            status = _status_from_exception(e)
+        if status not in _FALLBACK_STATUSES:
+            break
+    return SheetResult(status, "", descriptor)
 
 
 # ── Legacy transport ──────────────────────────────────────────────
@@ -440,6 +530,17 @@ def health_check(probe_sheet_id: str | None = None) -> dict:
     except Exception as e:
         out["error"] = f"{type(e).__name__}: {e}"
         return out
+
+    # Second account for per-client sheets. Optional: absent means dashboard-only.
+    atlas_path = _key_path(CRED_ATLAS_EOD)
+    out["atlas_eod_key_configured"] = bool(atlas_path)
+    out["atlas_eod_key_found"] = bool(atlas_path) and os.path.exists(atlas_path)
+    out["per_client_sheets"] = len(per_client_sheet_ids())
+    if out["atlas_eod_key_found"]:
+        try:
+            out["atlas_eod_email"] = getattr(_get_credentials(CRED_ATLAS_EOD), "service_account_email", None)
+        except Exception as e:
+            out["atlas_eod_error"] = f"{type(e).__name__}: {e}"
 
     if probe_sheet_id:
         tabs = list_tabs(probe_sheet_id)
