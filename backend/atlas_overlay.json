@@ -296,14 +296,20 @@
       },
       "fallback_est_hrs": 0,
       "fallback_tz": "PST",
+      "per_client_sheet": true,
       "bod_eod": {
         "key": "Kacey",
-        "legacy_team": "team_b",
+        "sheet_id": "1ncQ4w5bebZjf8uUtda6E0PyDEVpLCLwqD0jEmRWEqF0",
         "gid": "1092633156"
       },
-      "delays": [],
-      "delays_pending": "Delays tab not wired: its columns are not in the standard order (Date, S.No, File Name, ...). Indra to fix the layout, then wire it.",
-      "tabs_note": "Team B sheet (Indra), wired by Swathi 2026-12-15"
+      "delays": [
+        {
+          "key": "kacey",
+          "sheet_id": "1ncQ4w5bebZjf8uUtda6E0PyDEVpLCLwqD0jEmRWEqF0",
+          "gid": "492213047"
+        }
+      ],
+      "tabs_note": "Per-client sheet pilot (2026-12-31): Kacey's own sheet, tabs 'Kacey' (BOD/EOD) and 'Kacey Delay'. It is the sheet SHEET_TEAM_B still points at, now holding only these two tabs. Shared with the dashboard service account."
     },
     "9207d2ea-b136-48d2-8a94-dd96e2355173": {
       "atlas_name": "MIM-MALMI",

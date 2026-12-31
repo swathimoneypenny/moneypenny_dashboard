@@ -4196,9 +4196,10 @@ def _delays_sources_for_client(team_id: str, client_name: str, aliases: list[str
 
     sources: list[tuple[str, str]] = []
     tried: list[str] = []
-    for key, gid in _delays_gids_for_client(team_id, client_name, aliases):
+    for key, entry in _delays_gids_for_client(team_id, client_name, aliases):
+        src_sheet, gid = _delays_source(sheet_id, entry)
         tried.append(f"gid:{gid} ({key})")
-        csv_text = _fetch_delays_csv(sheet_id, gid)
+        csv_text = _fetch_delays_csv(src_sheet, gid) if src_sheet and gid else ""
         if not csv_text:
             tried.append("fetch-failed")   # empty/failed read — retry soon, see caller
         elif _csv_looks_like_delays_tab(csv_text):
@@ -8174,6 +8175,19 @@ def _cached_sheet_csv(cache: dict, ttl: float, sheet_id: str, gid: str, tag: str
     return res.text
 
 
+def _delays_source(team_sheet_id: str | None, entry) -> tuple[str | None, str | None]:
+    """(sheet_id, gid) for a DELAYS_TAB_GIDS value.
+
+    Normally a bare gid string: a tab inside the team's own spreadsheet. It may
+    instead be {"sheet_id": ..., "gid": ...} for a client tracked in its OWN
+    spreadsheet (per-client sheets, Kacey pilot 2026-12). Same convention as
+    _bod_eod_source; the document must be shared with the service account.
+    """
+    if isinstance(entry, dict):
+        return (entry.get("sheet_id") or team_sheet_id), (str(entry["gid"]) if entry.get("gid") is not None else None)
+    return team_sheet_id, entry
+
+
 def _fetch_delays_csv(sheet_id: str, gid: str) -> str:
     """Cached CSV fetch for a specific Delays tab (sheet_id + gid). Returns
     the raw CSV text, or "" on any failure. 5-min cache per (sheet, gid).
@@ -8411,14 +8425,15 @@ def _build_team_delays(team_id: str, date: str | None, client: str | None) -> di
     unknown_count = 0
     open_all_total = 0
 
-    for client_key, gid in gid_map.items():
+    for client_key, entry in gid_map.items():
         display_name = _client_display_name(client_key)
         if client_filter_lc and (
             client_filter_lc != client_key.lower()
             and client_filter_lc != display_name.lower()
         ):
             continue
-        csv_text = _fetch_delays_csv(sheet_id, gid)
+        src_sheet, gid = _delays_source(sheet_id, entry)
+        csv_text = _fetch_delays_csv(src_sheet, gid) if src_sheet and gid else ""
         if not csv_text:
             tab_errors.append({
                 "client_name": display_name,
@@ -9359,9 +9374,11 @@ def get_bod_eod_review(team_id: str):
     import concurrent.futures
 
     def _fetch_and_parse(item):
-        client_name, gid = item
+        client_name, entry = item
+        # A client in its own spreadsheet carries {"sheet_id", "gid"}.
+        src_sheet, gid = _bod_eod_source(team_id, entry)
         try:
-            csv_text = _fetch_bod_eod_csv(sheet_id, gid)
+            csv_text = _fetch_bod_eod_csv(src_sheet or sheet_id, gid)
             return _bod_eod_parse_rows(client_name, csv_text)
         except Exception as e:
             print(f"[bod-eod] parse {client_name} gid={gid} error: {e}")
@@ -10125,7 +10142,7 @@ async def portal_bod_eod(request: Request, as_: str | None = Query(default=None,
         entries.append({
             **_pick(e, ("date", "committed_hours", "booked_hours", "efficiency_pct", "daily_committed",
                         "daily_booked", "cumulative_committed", "cumulative_booked", "variance_hours",
-                        "comparison")),
+                        "comparison", "committed_label", "no_work", "status_text")),
             "bod": _pick(e.get("bod"), ("monthly_plan", "daily_plan", "weekly_plan", "special_task_plan")),
             "eod": _pick(e.get("eod"), ("monthly_actual", "daily_actual", "weekly_actual", "special_task_actual")),
         })
@@ -11006,6 +11023,48 @@ def _bod_eod_parse_status_block(text: str) -> dict:
     return out
 
 
+# Status values TLs write in words instead of a count. "Total no. of files -
+# No Work" means the client had no work that day: shown as-is, never as 0.
+_BOD_EOD_TEXT_STATUS_RE = re.compile(r"^\s*([^\-:]+?)\s*[-:]\s*([A-Za-z][A-Za-z .'/]{1,38})\s*$")
+
+
+def _bod_eod_status_text(text: str) -> dict:
+    """{canonical key: text} for status lines whose value is words, not a
+    number ("Total no. of files - No Work"). Companion to
+    _bod_eod_parse_status_block, which keeps only the numeric lines."""
+    out: dict = {}
+    for raw in str(text or "").split("\n"):
+        line = raw.strip()
+        if line.lower().replace(" ", "").startswith("priormonth"):
+            break
+        if not line or _BOD_EOD_STATUS_RE.match(line):
+            continue
+        m = _BOD_EOD_TEXT_STATUS_RE.match(line)
+        if m:
+            key = _bod_eod_canonical_key(m.group(1).strip())
+            if key:
+                out.setdefault(key, m.group(2).strip())
+    return out
+
+
+def _bod_eod_is_no_work(*texts: dict) -> bool:
+    return any(str(v).strip().lower() == "no work" for t in texts for v in (t or {}).values())
+
+
+def _bod_eod_committed_label(raw: str) -> str:
+    """'Hrly' (or any other non-numeric Committed Hours value) as written,
+    for a badge; "" when the cell is a number or blank. Hourly clients have
+    no fixed target, so the numeric committed stays 0 and is never summed."""
+    s = (raw or "").strip()
+    if not s:
+        return ""
+    try:
+        float(s.replace(",", ""))
+        return ""
+    except ValueError:
+        return s[:20]
+
+
 def _bod_eod_cell(row: list[str], idx: int) -> str:
     """Safe row[idx] with whitespace strip — sheets pad short rows so we
     can't rely on len(row)."""
@@ -11123,6 +11182,17 @@ def _bod_eod_parse_rows(client_name: str, csv_text: str) -> dict:
                 bod["monthly_plan"] = dict(bod["daily_plan"])
             if not eod["monthly_actual"] and eod["daily_actual"]:
                 eod["monthly_actual"] = dict(eod["daily_actual"])
+            # Worded statuses ("Total no. of files - No Work") the numeric
+            # parse drops. Kept separately so the counts stay numbers.
+            status_text = {
+                "bod": _bod_eod_status_text(_bod_eod_cell(raw, 6)),
+                "eod": _bod_eod_status_text(_bod_eod_cell(raw, 14)),
+            }
+            no_work = _bod_eod_is_no_work(
+                status_text["bod"], status_text["eod"],
+                _bod_eod_status_text(_bod_eod_cell(raw, 7)),
+                _bod_eod_status_text(_bod_eod_cell(raw, 15)))
+            committed_label = _bod_eod_committed_label(_bod_eod_cell(raw, 1))
             efficiency = (booked / committed * 100.0) if committed > 0 else 0.0
             # Columns B/C on the sheet are CUMULATIVE running totals
             # (Day 1 = 8/X, Day 2 = 16/Y, Day 3 = 24/Z ...). We expose both
@@ -11133,6 +11203,9 @@ def _bod_eod_parse_rows(client_name: str, csv_text: str) -> dict:
             entries.append({
                 "date":            date_str,
                 "committed_hours": round(committed, 2),  # cumulative
+                "committed_label": committed_label,      # e.g. "Hrly"; "" when numeric
+                "no_work":         no_work,              # TL wrote "No Work" for the day
+                "status_text":     status_text,          # worded monthly statuses, BOD/EOD
                 "booked_hours":    round(booked, 2),     # cumulative
                 "efficiency_pct":  round(efficiency, 1),
                 "bod":             bod,
@@ -11188,6 +11261,9 @@ def _bod_eod_parse_rows(client_name: str, csv_text: str) -> dict:
             "total_booked":    cum_b,                  # cumulative MTD
             "total_variance":  round(cum_b - cum_c, 2),# cumulative MTD diff
             "days_tracked":    len(entries),
+            # Hourly client ("Hrly" in Committed Hours): no fixed target, so
+            # committed/variance are not meaningful. UI shows the label instead.
+            "committed_label": (last.get("committed_label") or "") if entries else "",
         },
     }
 
@@ -11239,17 +11315,19 @@ def _prewarm_bod_eod_for_orgs(team_id: str, org_names: list[str]) -> None:
     sheet_id = cfg.get("sheetId") if cfg else None
     if not sheet_id:
         return
-    gids = set()
+    sources = set()   # (sheet_id, gid): a client may be in its own spreadsheet
     for name in org_names:
-        gid = _resolve_bod_eod_gid(team_id, name)
-        if gid:
-            gids.add(gid)
-    if len(gids) <= 1:
+        ref = _resolve_bod_eod_gid(team_id, name)
+        if ref:
+            src_sheet, gid = _bod_eod_source(team_id, ref)
+            if src_sheet and gid:
+                sources.add((src_sheet, str(gid)))
+    if len(sources) <= 1:
         return  # nothing to parallelize — the single call will warm it
     import concurrent.futures
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(10, len(gids))) as ex:
-        for gid in gids:
-            ex.submit(_fetch_bod_eod_csv, sheet_id, gid)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(10, len(sources))) as ex:
+        for src_sheet, gid in sources:
+            ex.submit(_fetch_bod_eod_csv, src_sheet, gid)
 
 
 def _eod_committed_for_org(team_id: str, org_name: str, win_start: str, win_end: str) -> float | None:
@@ -11268,11 +11346,14 @@ def _eod_committed_for_org(team_id: str, org_name: str, win_start: str, win_end:
     sheet_id = cfg.get("sheetId") if cfg else None
     if not sheet_id:
         return None
-    gid = _resolve_bod_eod_gid(team_id, org_name)
+    ref = _resolve_bod_eod_gid(team_id, org_name)
+    if not ref:
+        return None
+    src_sheet, gid = _bod_eod_source(team_id, ref)   # may be the client's own sheet
     if not gid:
         return None
     try:
-        csv_text = _fetch_bod_eod_csv(sheet_id, gid)
+        csv_text = _fetch_bod_eod_csv(src_sheet or sheet_id, gid)
         parsed = _bod_eod_parse_rows(org_name, csv_text)
     except Exception as e:
         print(f"[eodCommitted] team={team_id} org={org_name!r} gid={gid} error: {e}")

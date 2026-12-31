@@ -169,8 +169,13 @@ export default function BodEodReview({ teamId, sourceUrl }) {
       const v = eod[k] !== undefined ? eod[k] : bod[k];
       return typeof v === "number" ? v : (v ? Number(v) || 0 : 0);
     };
+    // Worded status ("Total no. of files - No Work") — shown as-is, never 0.
+    const totalText =
+      latest?.status_text?.eod?.["Total Files"] ||
+      latest?.status_text?.bod?.["Total Files"] ||
+      (latest?.no_work ? "No Work" : "");
     return {
-      total:       pick("Total Files"),
+      total:       totalText || pick("Total Files"),
       notStarted:  pick("Not Started"),
       inProcess:   pick("In Process"),
       review:      pick("Review"),
@@ -183,6 +188,10 @@ export default function BodEodReview({ teamId, sourceUrl }) {
   const latestEntry = filteredEntries.length
     ? filteredEntries[filteredEntries.length - 1]
     : null;
+
+  // Hourly client: the sheet's Committed Hours reads "Hrly" (no fixed target).
+  // Show that label as a badge instead of "0.0h", and don't call it behind plan.
+  const committedLabel = latestEntry?.committed_label || "";
 
   // Today's row often has no EOD yet (TL hasn't filed by mid-day). Walk
   // backwards to find the latest entry that actually has EOD data so the
@@ -360,9 +369,9 @@ export default function BodEodReview({ teamId, sourceUrl }) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12 }}>
         <ClickableKpi
           label="Committed (Target)"
-          value={`${fmt1(periodStats.committed)}h`}
+          value={committedLabel ? <HourlyBadge label={committedLabel} /> : `${fmt1(periodStats.committed)}h`}
           color={BLUE}
-          subtitle={kpiSubtitle("committed", period)}
+          subtitle={committedLabel ? "Hourly client — no fixed target" : kpiSubtitle("committed", period)}
           onClick={() => setModal({ open: true, type: "kpi", data: { which: "committed", periodStats, filteredEntries, period } })}
         />
         <ClickableKpi
@@ -374,9 +383,9 @@ export default function BodEodReview({ teamId, sourceUrl }) {
         />
         <ClickableKpi
           label="Variance"
-          value={`${periodStats.variance >= 0 ? "+" : ""}${fmt1(periodStats.variance)}h`}
-          color={periodStats.variance >= 0 ? GREEN : RED}
-          subtitle={periodStats.variance >= 0 ? "✓ Ahead of plan" : "⚠ Behind plan"}
+          value={committedLabel ? "—" : `${periodStats.variance >= 0 ? "+" : ""}${fmt1(periodStats.variance)}h`}
+          color={committedLabel ? C.muted : (periodStats.variance >= 0 ? GREEN : RED)}
+          subtitle={committedLabel ? "Not tracked for hourly clients" : (periodStats.variance >= 0 ? "✓ Ahead of plan" : "⚠ Behind plan")}
           onClick={() => setModal({ open: true, type: "kpi", data: { which: "variance", periodStats, filteredEntries, period } })}
         />
       </div>
@@ -524,7 +533,8 @@ function openStageModal(stage, entry, setModal) {
   if (!stage) return;
   const eodActuals = entry?.eod?.monthly_actual || {};
   const total = STAGE_ORDER.reduce((s, k) => s + (Number(eodActuals[k]) || 0), 0);
-  const pct = total > 0 ? (stage.count / total * 100).toFixed(0) : 0;
+  // count may be a worded status ("No Work") — no percentage for that.
+  const pct = total > 0 && typeof stage.count === "number" ? (stage.count / total * 100).toFixed(0) : 0;
   const reasons = buildStageReasons(stage.stage, stage.count, total, pct, entry);
   setModal({
     open: true,
@@ -595,6 +605,7 @@ function buildCategoryReasons(category, plan, actual, diff) {
 }
 
 function buildStageReasons(stage, count, total, pct, entry) {
+  if (typeof count === "string") return [`TL reported "${count}" for ${stage} on this day.`];
   const reasons = [`${count} files in "${stage}" (${pct}% of ${total} tracked)`];
   if (stage === "Not Started" && count > 0) {
     reasons.push(`Files awaiting kickoff — flag if blocking downstream work`);
@@ -645,8 +656,9 @@ function FileStatusCard({ label, value, icon, color, onClick }) {
       <div style={{
         fontSize: 26, fontWeight: 900, color,
         fontFamily: "'DM Mono', monospace", lineHeight: 1,
+        ...(typeof value === "string" ? { fontSize: 16, padding: "5px 0" } : {}),
       }}>
-        {Number(value || 0)}
+        {typeof value === "string" ? value : Number(value || 0)}
       </div>
       <div style={{
         fontSize: 10, color: C.muted, fontWeight: 800,
@@ -947,6 +959,18 @@ function RawSheetTable({ grid, visibleDates }) {
         </table>
       </div>
     </div>
+  );
+}
+
+function HourlyBadge({ label }) {
+  return (
+    <span style={{
+      display: "inline-block", fontSize: 14, fontWeight: 800, letterSpacing: 0.5,
+      padding: "4px 10px", borderRadius: 999, color: BLUE,
+      background: `${BLUE}1f`, border: `1px solid ${BLUE}55`,
+    }}>
+      {label}
+    </span>
   );
 }
 

@@ -464,7 +464,9 @@ def build(feed: dict, overlay: dict, ts_users: list[dict] | None = None) -> dict
                       team=slug, assignment_id=aid)
 
             for d in a.get("delays") or []:
-                if d.get("legacy_team") == legacy:
+                if d.get("sheet_id"):            # client tracked in its own spreadsheet
+                    delays[d["key"]] = {"sheet_id": d["sheet_id"], "gid": d["gid"]}
+                elif d.get("legacy_team") == legacy:
                     delays[d["key"]] = d["gid"]
                 else:
                     issue("warn", "delays_tab_other_sheet",
